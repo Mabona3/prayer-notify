@@ -67,11 +67,6 @@ int start_athan(Athan_ctx *athan)
         return -1;
     }
 
-    ma_result result = ma_sound_start(&athan->sound);
-    if (result != MA_SUCCESS) {
-        log_msg(LOGLEVEL_ERROR, "failed to start athan");
-        return -1;
-    }
     athan->status = ATHAN_RUNNING;
     return 0;
 }
@@ -128,6 +123,12 @@ int reset_athan(Athan_ctx *athan)
     ma_result result = ma_sound_seek_to_pcm_frame(&athan->sound, 0);
     if (result != MA_SUCCESS) {
         log_msg(LOGLEVEL_ERROR, "failed to reset athan");
+        return -1;
+    }
+
+    result = ma_sound_start(&athan->sound);
+    if (result != MA_SUCCESS) {
+        log_msg(LOGLEVEL_ERROR, "failed to start athan");
         return -1;
     }
 
