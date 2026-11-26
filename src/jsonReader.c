@@ -16,13 +16,11 @@
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 #define BUFFER_SIZE     512
 
-#define JSON_RETURN_WITH_ERROR(jsondata, json, file, name, error_string) \
-    do {                                                                 \
-        log_msg(LOGLEVEL_ERROR, error_string, name);                     \
-        cJSON_Delete(json);                                              \
-        fclose(file);                                                    \
-        arena_scratch_pop(&scratch);                                     \
-        return -1;                                                       \
+#define JSON_RETURN_WITH_ERROR(json, file) \
+    do {                                   \
+        cJSON_Delete(json);                \
+        fclose(file);                      \
+        return -1;                         \
     } while (0)
 
 // PrayerTimes is the struct type that holds the data
@@ -30,20 +28,44 @@
 // location is the field in PrayerTimes struct that should be retrieved
 // tmp is a tmp cJson that holds the retrieved from the cjson.
 // name is the name of the field that should be retrieved from the struct
-#define JSON_RETRIEVE_DOUBLE(jsondata, json, location, tmp, name)  \
-    do {                                                           \
-        (jsondata)->location = NAN;                                \
-        tmp = cJSON_GetObjectItemCaseSensitive(json, name);        \
-        if (cJSON_IsNumber(tmp)) {                                 \
-            (jsondata)->location = tmp->valuedouble;               \
-        } else {                                                   \
-            JSON_RETURN_WITH_ERROR(                                \
-                (jsondata), json, file, name,                      \
-                "Error parsing config file '%s'\nInvalid type\n"); \
-        }                                                          \
-        log_msg(LOGLEVEL_DEBUG, "%s option is set to %lf", name,   \
-                (jsondata)->location);                             \
+#define JSON_RETRIEVE_DOUBLE(jsondata, json, location, tmp, name) \
+    do {                                                          \
+        (jsondata)->location = NAN;                               \
+        tmp = cJSON_GetObjectItemCaseSensitive(json, name);       \
+        if (cJSON_IsNumber(tmp)) {                                \
+            (jsondata)->location = tmp->valuedouble;              \
+        } else {                                                  \
+            log_msg(LOGLEVEL_ERROR, "parsing '%s' failed", name); \
+            JSON_RETURN_WITH_ERROR(json, file);                   \
+        }                                                         \
+        log_msg(LOGLEVEL_DEBUG, "%s option is set to %lf", name,  \
+                (jsondata)->location);                            \
     } while (0)
+
+static inline int json_retrieve_double(cJSON *json, double *data,
+                                       const char *name)
+{
+    cJSON *tmp;
+    tmp = cJSON_GetObjectItemCaseSensitive(json, name);
+    if (!cJSON_IsNumber(tmp)) {
+        log_msg(LOGLEVEL_ERROR, "Error parsing '%s'", name);
+        return -1;
+    }
+    *data = tmp->valuedouble;
+    return 0;
+}
+
+static inline int json_retrieve_int(cJSON *json, int *data, const char *name)
+{
+    cJSON *tmp;
+    tmp = cJSON_GetObjectItemCaseSensitive(json, name);
+    if (!cJSON_IsNumber(tmp)) {
+        log_msg(LOGLEVEL_ERROR, "Error parsing '%s'", name);
+        return -1;
+    }
+    *data = tmp->valueint;
+    return 0;
+}
 
 // PrayerTimes is the struct type that holds the data
 // json is the cJson struct that holds the json file data
@@ -51,28 +73,29 @@
 // tmp is a tmp cJson that holds the retrieved from the cjson.
 // arr is an array that holds the string that should compared to find the enum
 // name is the name of the field that should be retrieved from the struct
-#define JSON_RETRIEVE_ENUM_ARRAY(jsondata, json, location, tmp, arr, type, \
-                                 name)                                     \
-    do {                                                                   \
-        tmp = cJSON_GetObjectItemCaseSensitive(json, name);                \
-        jsondata->location = (type)ARRAY_SIZE(arr);                        \
-        if (cJSON_IsString(tmp)) {                                         \
-            for (unsigned int i = 0; i < ARRAY_SIZE(arr); ++i) {           \
-                if (strcmp(arr[i], tmp->valuestring) == 0) {               \
-                    jsondata->location = (type)i;                          \
-                    break;                                                 \
-                }                                                          \
-            }                                                              \
-            if (jsondata->location == (type)ARRAY_SIZE(arr)) {             \
-                JSON_RETURN_WITH_ERROR(                                    \
-                    jsondata, json, file, name,                            \
-                    "Error parsing config file '%s'\nInvalid value\n");    \
-            }                                                              \
-        } else {                                                           \
-            JSON_RETURN_WITH_ERROR(                                        \
-                jsondata, json, file, name,                                \
-                "Error parsing config file '%s'\nInvalid type\n");         \
-        }                                                                  \
+#define JSON_RETRIEVE_ENUM_ARRAY(jsondata, json, location, tmp, arr, type,   \
+                                 name)                                       \
+    do {                                                                     \
+        tmp = cJSON_GetObjectItemCaseSensitive(json, name);                  \
+        jsondata->location = (type)ARRAY_SIZE(arr);                          \
+        if (cJSON_IsString(tmp)) {                                           \
+            for (unsigned int i = 0; i < ARRAY_SIZE(arr); ++i) {             \
+                if (strcmp(arr[i], tmp->valuestring) == 0) {                 \
+                    jsondata->location = (type)i;                            \
+                    break;                                                   \
+                }                                                            \
+            }                                                                \
+            if (jsondata->location == (type)ARRAY_SIZE(arr)) {               \
+                log_msg(LOGLEVEL_ERROR,                                      \
+                        "Error parsing config file '%s'\nInvalid value\n",   \
+                        name);                                               \
+                JSON_RETURN_WITH_ERROR(json, file);                          \
+            }                                                                \
+        } else {                                                             \
+            log_msg(LOGLEVEL_ERROR,                                          \
+                    "Error parsing config file '%s'\nInvalid type\n", name); \
+            JSON_RETURN_WITH_ERROR(json, file);                              \
+        }                                                                    \
     } while (0)
 
 // Construct the config to carry the default config based on the PrayerTimes.
@@ -105,11 +128,11 @@ int read_config(PrayerTimes *prayerTimes)
         arena_scratch_pop(&scratch);
         return (ret != 0) ? -1 : 0;
     }
+    arena_scratch_pop(&scratch);
 
     if (fread(buffer, sizeof(*buffer), ARRAY_SIZE(buffer), file) == 0) {
         if (!feof(file)) {
             fclose(file);
-            arena_scratch_pop(&scratch);
             return -1;
         }
     }
@@ -122,7 +145,6 @@ int read_config(PrayerTimes *prayerTimes)
         }
         cJSON_Delete(json);
         fclose(file);
-        arena_scratch_pop(&scratch);
         return -1;
     }
     cJSON *tmp;
@@ -135,8 +157,12 @@ int read_config(PrayerTimes *prayerTimes)
                              CalculationMethod, "Calculation");
     if (strcmp(Calculation[prayerTimes->calc_method], "Custom") == 0) {
         MethodConfig methodConfig = {0};
-        JSON_RETRIEVE_DOUBLE(&methodConfig, json, fajr_angle, tmp,
-                             "fajr_angle");
+        if (json_retrieve_double(json, &methodConfig.fajr_angle,
+                                 "fajr_angle")) {
+            log_msg(LOGLEVEL_ERROR, "Failed to parse 'fajr_angle'");
+            JSON_RETURN_WITH_ERROR(json, file);
+        }
+
         set_fajr_angle(methodConfig.fajr_angle);
         JSON_RETRIEVE_DOUBLE(&methodConfig, json, isha_value, tmp,
                              "isha_angle");
@@ -163,7 +189,6 @@ int read_config(PrayerTimes *prayerTimes)
                 prayerTimes->longitude);
         cJSON_Delete(json);
         fclose(file);
-        arena_scratch_pop(&scratch);
         return -1;
     }
 
@@ -173,7 +198,6 @@ int read_config(PrayerTimes *prayerTimes)
                 prayerTimes->latitude);
         cJSON_Delete(json);
         fclose(file);
-        arena_scratch_pop(&scratch);
         return -1;
     }
 
@@ -183,7 +207,6 @@ int read_config(PrayerTimes *prayerTimes)
     // delete the JSON object
     cJSON_Delete(json);
     fclose(file);
-    arena_scratch_pop(&scratch);
     return 0;
 }
 
