@@ -100,8 +100,8 @@ typedef struct {
     CalculationMethod calc_method;     // caculation method
     JuristicMethod asr_juristic;       // Juristic method for Asr
     AdjustingMethod adjust_high_lats;  // adjusting method for higher latitudes
-    double dhuhr_minutes;              // minutes after mid-day for Dhuhr
 
+    int alterations[TIMEID_TimesCount];
     time_t time;  // The day in which it is will be processed.
 
     double longitude;
@@ -140,8 +140,7 @@ static const char *Adjusting[] = {
 /*
         PrayerTimes(CalculationMethod calc_method = Jafari,
                         JuristicMethod asr_juristic = Shafii,
-                        AdjustingMethod adjust_high_lats = MidNight,
-                        double dhuhr_minutes = 0)
+                        AdjustingMethod adjust_high_lats = MidNight)
 
         get_prayer_times(date, latitude, longitude, timezone, &times)
         get_prayer_times(year, month, day, latitude, longitude, timezone,
@@ -155,9 +154,9 @@ static const char *Adjusting[] = {
         set_fajr_angle(angle)
         set_maghrib_angle(angle)
         set_isha_angle(angle)
-        set_dhuhr_minutes(minutes)		// minutes after mid-day
         set_maghrib_minutes(minutes)		// minutes after sunset
         set_isha_minutes(minutes)		// minutes after maghrib
+        set_alteration(PrayerTimes *prayerTimes, TimeID id, int value);
 
         get_float_time_parts(time, &hours, &minutes)
         float_time_to_time24(time)
@@ -173,16 +172,14 @@ MethodConfig create_method_config(double fajr_angle, bool maghrib_is_minutes,
 
 PrayerTimes create_prayer_times(CalculationMethod calc_method,
                                 JuristicMethod asr_juristic,
-                                AdjustingMethod adjust_high_lats,
-                                double dhuhr_minutes);
+                                AdjustingMethod adjust_high_lats);
 
 /*
  * Creating the prayer times instance to caluclate the time
  * */
 PrayerTimes *create_new_prayer_times(CalculationMethod calc_method,
                                      JuristicMethod asr_juristic,
-                                     AdjustingMethod adjust_high_lats,
-                                     double dhuhr_minutes);
+                                     AdjustingMethod adjust_high_lats);
 
 void free_prayer_times(PrayerTimes *prayerTimes);
 
@@ -252,5 +249,7 @@ void set_isha_angle(double angle);
 
 /* set the minutes after Maghrib for calculating Isha */
 void set_isha_minutes(double minutes);
+
+int set_alteration(PrayerTimes *prayerTimes, TimeID id, int value);
 
 #endif  // PRAYERTIMES_H

@@ -7,7 +7,7 @@
 
 #include "state_def.h"
 
-int app_init(AppContext *app_context, int argc, char *argvh[]);
+int app_init(AppContext *app_context, int argc, char *argv[]);
 void app_run(AppContext *app_context);
 void app_quit(AppContext *app_context);
 

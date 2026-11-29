@@ -1,5 +1,6 @@
 #include "prayerTimes.h"
 
+#include <assert.h>
 #include <math.h>
 #include <stdlib.h>
 
@@ -56,15 +57,14 @@ static MethodConfig method_params[CALCULATIONMETHOD_COUNT] = {
 
 inline PrayerTimes create_prayer_times(CalculationMethod calc_method,
                                        JuristicMethod asr_juristic,
-                                       AdjustingMethod adjust_high_lats,
-                                       double dhuhr_minutes)
+                                       AdjustingMethod adjust_high_lats)
 {
     PrayerTimes prayerTimes = (PrayerTimes){
         .calc_method = calc_method,    // caculation method
         .asr_juristic = asr_juristic,  // Juristic method for Asr
         .adjust_high_lats =
             adjust_high_lats,  // adjusting method for higher latitudes
-        .dhuhr_minutes = dhuhr_minutes,  // minutes after mid-day for Dhuhr
+        .alterations = {0},
     };
 
     return prayerTimes;
@@ -72,8 +72,7 @@ inline PrayerTimes create_prayer_times(CalculationMethod calc_method,
 
 PrayerTimes *create_new_prayer_times(CalculationMethod calc_method,
                                      JuristicMethod asr_juristic,
-                                     AdjustingMethod adjust_high_lats,
-                                     double dhuhr_minutes)
+                                     AdjustingMethod adjust_high_lats)
 {
     PrayerTimes *prayerTimes = malloc(sizeof(PrayerTimes));
 
@@ -82,7 +81,7 @@ PrayerTimes *create_new_prayer_times(CalculationMethod calc_method,
         .asr_juristic = asr_juristic,  // Juristic method for Asr
         .adjust_high_lats =
             adjust_high_lats,  // adjusting method for higher latitudes
-        .dhuhr_minutes = dhuhr_minutes,  // minutes after mid-day for Dhuhr
+        .alterations = {0},
     };
 
     return prayerTimes;
@@ -248,12 +247,28 @@ void set_isha_minutes(double minutes)
     method_params[CALCULATION_Custom].isha_value = minutes;
 }
 
+int set_alteration(PrayerTimes *prayerTimes, TimeID id, int value)
+{
+    assert(id < TIMEID_TimesCount);
+    assert(value < 60 * 24);
+    if (id >= TIMEID_TimesCount) {
+        return 1;
+    }
+
+    if (value < 60 * 24) {
+        return 1;
+    }
+
+    prayerTimes->alterations[id] = value;
+    return 0;
+}
+
 /* adjust times in a prayer time array */
 void adjust_times(PrayerTimes *prayerTimes, double times[])
 {
     for (int i = 0; i < TIMEID_TimesCount; ++i)
         times[i] += prayerTimes->timezone - (prayerTimes->longitude / 15.0);
-    times[TIMEID_Dhuhr] += prayerTimes->dhuhr_minutes / 60.0;        // Dhuhr
+
     if (method_params[prayerTimes->calc_method].maghrib_is_minutes)  // Maghrib
         times[TIMEID_Maghrib] =
             times[TIMEID_Sunset] +
@@ -265,6 +280,10 @@ void adjust_times(PrayerTimes *prayerTimes, double times[])
 
     if (prayerTimes->adjust_high_lats != ADJUSTING_None)
         adjust_high_lat_times(prayerTimes, times);
+
+    for (TimeID id = TIMEID_Fajr; id < TIMEID_TimesCount; ++id) {
+        times[id] += prayerTimes->alterations[id] / 60.0;  // Dhuhr
+    }
 }
 
 /* adjust Fajr, Isha and Maghrib for locations in higher latitudes */

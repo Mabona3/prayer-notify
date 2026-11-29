@@ -30,11 +30,13 @@ int app_init(AppContext *app_context, int argc, char *argv[])
 
     pthread_sigmask(SIG_BLOCK, &set, NULL);
 
-    // This should not work right ...
     app_context->sched.prayer_times = create_prayer_times(
-        CALCULATION_Jafari, JURISTIC_Shafi, ADJUSTING_MidNight, 0);
+        CALCULATION_Jafari, JURISTIC_Shafi, ADJUSTING_MidNight);
 
-    if (read_config(&app_context->sched.prayer_times)) {
+    arena_scratch_push(&app_context->scratch_arena);
+
+    if (read_config(&app_context->sched.prayer_times,
+                    &app_context->scratch_arena)) {
         return -1;
     }
 
@@ -51,8 +53,6 @@ int app_init(AppContext *app_context, int argc, char *argv[])
         log_msg(LOGLEVEL_ERROR, "Another instance is running\n");
         return 1;
     }
-
-    arena_scratch_push(&app_context->scratch_arena);
 
     if (get_icon_file(&app_context->scratch_arena, &app_context->notif.icon)) {
         log_msg(LOGLEVEL_ERROR, "get_icon_file failed!");

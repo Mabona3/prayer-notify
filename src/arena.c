@@ -1,8 +1,10 @@
 #include "arena.h"
 
 #include <assert.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/mman.h>
 
 #include "logger.h"
@@ -17,9 +19,9 @@ static Arena arena;
 int arena_create(void)
 {
     arena.data = mmap(NULL, MB(512), PROT_READ | PROT_WRITE,
-                      MAP_PRIVATE, 0, 0);
-    if (arena.data == NULL) {
-        log_msg(LOGLEVEL_ERROR, "mmap() failed\n");
+                      MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (arena.data == MAP_FAILED) {
+        log_msg(LOGLEVEL_ERROR, "mmap() failed %s", strerror(errno));
         return EXIT_FAILURE;
     }
     arena.pos = (uintptr_t)arena.data;
@@ -52,6 +54,7 @@ void arena_scratch_pop(ScratchArena *scratch)
 void *arena_push(ScratchArena *scratch, uint64_t size)
 {
     uint64_t newSize = ALIGN_UP_POW2(size, 0x10);
+    // TODO: reallocate more memory if the failed
     if ((uintptr_t)scratch->arena->data + MB(512) <
         (uintptr_t)scratch->start_address + scratch->size + newSize) {
         return NULL;

@@ -17,6 +17,11 @@ int init_athan(Athan_ctx *athan)
     ScratchArena scratch;
     ma_result result = MA_SUCCESS;
 
+    if (athan->status != ATHAN_MUTED) {
+        log_msg(LOGLEVEL_INFO, "Athan muted");
+        return 0;
+    }
+
     if (athan->status != ATHAN_UNINIT) {
         log_msg(LOGLEVEL_INFO, "Athan already initialized");
         return 0;
@@ -59,6 +64,10 @@ int init_athan(Athan_ctx *athan)
 
 int start_athan(Athan_ctx *athan)
 {
+    if (athan->status == ATHAN_MUTED) {
+        return 0;
+    }
+
     if (athan->status == ATHAN_UNINIT) {
         init_athan(athan);
     }
@@ -99,6 +108,10 @@ int toggle_athan(Athan_ctx *athan)
 
 int stop_athan(Athan_ctx *athan)
 {
+    if (athan->status == ATHAN_MUTED) {
+        return 0;
+    }
+
     if (!ma_sound_is_playing(&athan->sound)) {
         return 0;
     }
@@ -120,6 +133,10 @@ int stop_athan(Athan_ctx *athan)
 
 int reset_athan(Athan_ctx *athan)
 {
+    if (athan->status == ATHAN_MUTED) {
+        return 0;
+    }
+
     ma_result result = ma_sound_seek_to_pcm_frame(&athan->sound, 0);
     if (result != MA_SUCCESS) {
         log_msg(LOGLEVEL_ERROR, "failed to reset athan");

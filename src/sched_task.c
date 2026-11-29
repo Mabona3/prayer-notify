@@ -84,7 +84,8 @@ void *sched_thread(void *args)
         // TODO: clean this up
         if (app_context->sched.state == RELOAD_STATE) {
             app_context->sched.prayer_times.time = time(NULL);
-            if (read_config(&app_context->sched.prayer_times) == -1) {
+            if (read_config(&app_context->sched.prayer_times,
+                            &app_context->scratch_arena) == -1) {
                 app_context->sched.state = EXIT_STATE;
                 break;
             }
