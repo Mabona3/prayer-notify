@@ -10,7 +10,7 @@
 int check_temp_file(void);
 
 // Write the json file into the /tmp/prayer-notify.json
-int write_current(int fd, struct tm *times, TimeID current);
+int write_current(int fd, struct tm *times, const char *name);
 
 // delete and remove the cache from the temp file
 void close_current_writer(int fd);

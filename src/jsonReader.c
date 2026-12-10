@@ -12,6 +12,8 @@
 #include "config.h"
 #include "logger.h"
 #include "prayerTimes.h"
+#include "reminders.h"
+#include "state_def.h"
 
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 
@@ -103,11 +105,13 @@ static inline int json_retrieve_int(cJSON *json, int *data, const char *name);
 cJSON *parse_config(FILE *file, ScratchArena *scratch);
 static int fill_alteration(cJSON *json, PrayerTimes *prayerTimes);
 static int fill_prayer_times(cJSON *json, PrayerTimes *prayerTimes);
+static int fill_athan_times(cJSON *json, AppContext *app_context);
+static int validate_time_value(const char *time_value, Reminder_time *time);
 
-int read_config(PrayerTimes *prayerTimes, ScratchArena *scratch)
+int read_config(AppContext *app_context)
 {
-    assert(prayerTimes);
-    if (prayerTimes == NULL) {
+    assert(app_context);
+    if (app_context == NULL) {
         return -1;
     }
 
@@ -123,7 +127,8 @@ int read_config(PrayerTimes *prayerTimes, ScratchArena *scratch)
     }
 
     if (!(file = fopen(config_file, "r"))) {
-        int ret = build_default_config(prayerTimes, config_file);
+        int ret =
+            build_default_config(&app_context->sched.prayer_times, config_file);
         return (ret != 0) ? -1 : 0;
     }
 
@@ -133,13 +138,48 @@ int read_config(PrayerTimes *prayerTimes, ScratchArena *scratch)
         return -1;
     }
 
-    fill_prayer_times(json, prayerTimes);
-    fill_alteration(json, prayerTimes);
+    fill_prayer_times(json, &app_context->sched.prayer_times);
+    fill_alteration(json, &app_context->sched.prayer_times);
+    fill_athan_times(json, app_context);
 
     // delete the JSON object
     cJSON_Delete(json);
     fclose(file);
     return 0;
+}
+
+int generate_reminders(AppContext *app_context, Reminder **reminders)
+{
+    int reminder_count = TIMEID_TimesCount;
+    *reminders = arena_push(&app_context->scratch_arena,
+                            reminder_count * sizeof(Reminder));
+
+    for (TimeID id = TIMEID_Fajr; id < TIMEID_TimesCount; ++id) {
+        (*reminders)[id] =
+            (Reminder){.name = (char *)TimeName[id],
+                       .state = (id != TIMEID_Sunset && id != TIMEID_Sunrise)
+                                    ? REMINDER_ALL
+                                    : REMINDER_NONE,
+                       .time = {
+                           .base = id,
+                           .offset = 0,
+                       }};
+    }
+
+    for (int i = 0; i < app_context->sched.reminder_count; ++i) {
+        for (int j = 0; j < reminder_count; ++j) {
+            if (reminder_time_equivalent(
+                    &(*reminders)[j].time,
+                    &app_context->sched.reminder[i].time)) {
+                (*reminders)[j] = app_context->sched.reminder[i];
+                continue;
+            }
+        }
+        ++reminder_count;
+        arena_push(&app_context->scratch_arena, sizeof(Reminder));
+    }
+
+    return reminder_count;
 }
 
 int fill_alteration(cJSON *json, PrayerTimes *prayerTimes)
@@ -226,6 +266,162 @@ int fill_prayer_times(cJSON *json, PrayerTimes *prayerTimes)
         return -1;
     }
 
+    return 0;
+}
+
+int fill_athan_times(cJSON *json, AppContext *app_context)
+{
+    cJSON *arr = cJSON_GetObjectItemCaseSensitive(json, "reminders");
+    if (arr == NULL || !cJSON_IsArray(arr)) {
+        log_msg(LOGLEVEL_ERROR, "Invalid type for 'reminders': expected array");
+        return -1;
+    }
+
+    int arr_size = cJSON_GetArraySize(arr);
+
+    app_context->sched.reminder =
+        arena_push(&app_context->scratch_arena, sizeof(Reminder) * arr_size);
+
+    for (int i = 0; i < arr_size; ++i) {
+        app_context->sched.reminder[app_context->sched.reminder_count] =
+            (Reminder){0};
+        cJSON *item = cJSON_GetArrayItem(arr, i);
+        assert(item);
+        if (item == NULL) {
+            log_msg(LOGLEVEL_ERROR, "failed to parse index %d in the reminder",
+                    i);
+            continue;
+        }
+        cJSON *time_value = cJSON_GetObjectItemCaseSensitive(item, "time");
+        if (time_value != NULL && cJSON_IsString(time_value)) {
+            if (validate_time_value(
+                    time_value->valuestring,
+                    &app_context->sched
+                         .reminder[app_context->sched.reminder_count]
+                         .time) != 0) {
+                log_msg(LOGLEVEL_ERROR, "Invalid time value %s",
+                        time_value->valuestring);
+                continue;
+            }
+        } else {
+            log_msg(LOGLEVEL_ERROR,
+                    "failed to retrieve reminder time index %d falling to time "
+                    "value",
+                    i);
+        }
+        ++app_context->sched.reminder_count;
+
+        cJSON *name_value = cJSON_GetObjectItemCaseSensitive(item, "name");
+        if (name_value != NULL) {
+            int name_len = strlen(name_value->valuestring);
+            app_context->sched.reminder[app_context->sched.reminder_count - 1]
+                .name = arena_push(&app_context->scratch_arena, name_len);
+            snprintf(app_context->sched
+                         .reminder[app_context->sched.reminder_count - 1]
+                         .name,
+                     name_len + 1, "%s", name_value->valuestring);
+
+        } else {
+            log_msg(
+                LOGLEVEL_ERROR,
+                "failed to retrieve reminder name index %d falling 'Custom'",
+                i);
+            app_context->sched.reminder[app_context->sched.reminder_count - 1]
+                .name = "Custom";
+        }
+        log_msg(
+            LOGLEVEL_DEBUG, "Added reminder %s: base : %s, offset: %d",
+            app_context->sched.reminder[app_context->sched.reminder_count - 1]
+                .name,
+            app_context->sched.reminder[app_context->sched.reminder_count - 1]
+                        .time.base < TIMEID_TimesCount
+                ? TimeName[app_context->sched
+                               .reminder[app_context->sched.reminder_count - 1]
+                               .time.base]
+                : "All",
+            app_context->sched.reminder[app_context->sched.reminder_count - 1]
+                .time.offset);
+    }
+
+    return 0;
+}
+
+int validate_time_value(const char *time_value, Reminder_time *time)
+{
+    time->base = TIMEID_TimesCount + 1;
+    time->offset = 0;
+    int len = strlen(time_value);
+    if (len == 0) {
+        return -1;
+    }
+
+    for (; time_value[len - 1] == ' ' && len > 0; --len);
+    for (; time_value[0] == ' ' && len > 0; --len, ++time_value);
+
+    for (TimeID i = 0; i < TIMEID_TimesCount; ++i) {
+        int n = strlen(TimeName[i]);
+        if (n > len) {
+            continue;
+        }
+        if (strncmp(TimeName[i], time_value, n) == 0) {
+            time->base = i;
+            time_value += n;
+            len -= n;
+        }
+    }
+
+    if (time->base == TIMEID_TimesCount + 1) {
+        if (strncmp("all", time_value, sizeof("all") - 1) != 0) {
+            return -1;
+        }
+
+        time_value += sizeof("all") - 1;
+        len -= sizeof("all") - 1;
+        time->base = TIMEID_TimesCount;
+    }
+
+    // trimming right
+    for (; time_value[0] == ' ' && len > 0; --len, ++time_value);
+    if (len == 0) {
+        time->offset = 0;
+        return 0;
+    }
+
+    // check for the operator
+    if (time_value[0] != '-' && time_value[0] != '+') {
+        log_msg(LOGLEVEL_ERROR, "Expected operator found %c", time_value[0]);
+    }
+
+    char operator = time_value[0];
+    --len, ++time_value;
+    for (; time_value[0] == ' '; --len, ++time_value);
+
+    ScratchArena scratch = {0};
+
+    arena_scratch_push(&scratch);
+
+    char *number = arena_push(&scratch, len + 1);
+    int number_len = 1;
+
+    number[0] = operator;
+
+    for (int i = 0; i < len; ++i) {
+        number[number_len++] = time_value[i];
+    }
+
+    number[number_len] = '\0';
+
+    log_msg(LOGLEVEL_DEBUG, "parsed %d from %s", time->offset, number);
+
+    time->offset = atoi(number);
+
+    if (time->offset == 0) {
+        log_msg(LOGLEVEL_ERROR, "Invalid offset 0 parsed from %s", number);
+        arena_scratch_pop(&scratch);
+        return -1;
+    }
+
+    arena_scratch_pop(&scratch);
     return 0;
 }
 

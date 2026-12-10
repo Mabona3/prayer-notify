@@ -25,7 +25,17 @@ void *sched_thread(void *args)
     struct tm times_dates[TIMEID_TimesCount];
     struct tm *date;
 
-    update_times(&app_context->sched.prayer_times, times_dates);
+    Reminder *reminders = NULL;
+
+    // TODO: fix this
+    int reminder_count = generate_reminders(app_context, &reminders);
+    // int reminder_count = TIMEID_TimesCount;
+
+    if (reminders == NULL) {
+        app_context->sched.state = EXIT_STATE;
+    } else {
+        app_context->sched.state = RUNNING_STATE;
+    }
 
     sigset_t sigs;
     sigemptyset(&sigs);
@@ -33,12 +43,11 @@ void *sched_thread(void *args)
     sigaddset(&sigs, SIGTERM);
     sigaddset(&sigs, SIGUSR1);
 
-    app_context->sched.state = RUNNING_STATE;
     while (app_context->sched.state) {
+        update_times(&app_context->sched.prayer_times, times_dates);
         app_context->sched.prayer_times.time = time(NULL);
-        for (TimeID current_time = TIMEID_Fajr;
-             current_time < TIMEID_TimesCount; ++current_time) {
-            if (current_time == TIMEID_Sunset) continue;
+        for (int current_time = 0; current_time < reminder_count;
+             ++current_time) {
             time_t dtime = mktime(&times_dates[current_time]) -
                            app_context->sched.prayer_times.time;
             log_msg(LOGLEVEL_DEBUG, "%s: %ld seconds", TimeName[current_time],
@@ -48,7 +57,7 @@ void *sched_thread(void *args)
                         TimeName[current_time], dtime);
 
                 write_current(app_context->sched.temp_fd, times_dates,
-                              current_time);
+                              TimeName[current_time]);
 
                 siginfo_t info;
                 int ret = sigtimedwait(&sigs, &info,
@@ -63,10 +72,18 @@ void *sched_thread(void *args)
                         log_msg(LOGLEVEL_ERROR, "sigtimedwait error");
                     }
                 } else {
+                    // TODO: handle reloads
                     if (ret == SIGUSR1) {
-                        app_context->sched.state = RELOAD_STATE;
+                        // app_context->sched.state = RELOAD_STATE;
+                        // log_msg(LOGLEVEL_DEBUG,
+                        //         "Signalled out from the sleep reloading");
+
+                        app_context->sched.state = RUNNING_STATE;
                         log_msg(LOGLEVEL_DEBUG,
-                                "Signalled out from the sleep reloading");
+                                "Signalled out from the to reload but reload "
+                                "is not working continuing");
+                        current_time--;
+                        continue;
                     } else {
                         app_context->sched.state = EXIT_STATE;
                         log_msg(LOGLEVEL_DEBUG,
@@ -81,15 +98,13 @@ void *sched_thread(void *args)
             app_context->sched.prayer_times.time = time(NULL);
         }
 
-        // TODO: clean this up
+        // TODO: fix reminder reloads
         if (app_context->sched.state == RELOAD_STATE) {
             app_context->sched.prayer_times.time = time(NULL);
-            if (read_config(&app_context->sched.prayer_times,
-                            &app_context->scratch_arena) == -1) {
+            if (read_config(app_context) == -1) {
                 app_context->sched.state = EXIT_STATE;
                 break;
             }
-            update_times(&app_context->sched.prayer_times, times_dates);
             app_context->sched.state = RUNNING_STATE;
         } else if (app_context->sched.state == EXIT_STATE) {
             break;
@@ -98,7 +113,6 @@ void *sched_thread(void *args)
             time_add_day(date);
 
             app_context->sched.prayer_times.time = mktime(date);
-            update_times(&app_context->sched.prayer_times, times_dates);
         }
     }
 

@@ -8,6 +8,26 @@
 #include "athan.h"
 #include "prayerTimes.h"
 
+typedef enum {
+    REMINDER_NONE,  // no notification or sound
+    REMINDER_MUTE,  // no sound only
+    REMINDER_ALL,   // sound and notification
+} ReminderState;
+
+typedef struct {
+    TimeID base;
+    int offset;
+} Reminder_time;
+
+// TODO: use the path in creating the ma_sound
+// athan is null if it is mute
+typedef struct {
+    char *name;
+    char *path;
+    Reminder_time time;
+    ReminderState state;
+} Reminder;
+
 typedef struct {
     char *icon;
     pthread_t thread_id;
@@ -26,8 +46,10 @@ typedef enum {
 typedef struct {
     pthread_t thread_id;
     PrayerTimes prayer_times;
-    AppState state;
+    int reminder_count;
+    Reminder *reminder;
     int temp_fd;
+    AppState state;
 } SchedContext;
 
 typedef struct {

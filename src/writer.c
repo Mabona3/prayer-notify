@@ -38,28 +38,24 @@ void close_current_writer(int fd)
 }
 
 // TODO: handle deleted files as well
-int write_current(int fd, struct tm *times, TimeID current)
+int write_current(int fd, struct tm *times, const char *name)
 {
-    assert(current <= TIMEID_TimesCount);
-    if (current >= TIMEID_TimesCount) {
-        log_msg(LOGLEVEL_ERROR, "invalid time id: %d", current);
-        return -1;
-    }
+    ScratchArena scratch;
 
-    log_msg(LOGLEVEL_DEBUG, "Writing current json file");
+    int buffer_size = strlen(name) + 190;
 
-    int buffer_size = 160;
-    char buffer[160];
-    int count = snprintf(
-        buffer, buffer_size, "{\"text\":\"%s %02d:%02d\",\"tooltip\":\"",
-        TimeName[current], times[current].tm_hour, times[current].tm_min);
+    arena_scratch_push(&scratch);
+    char *buffer = arena_push(&scratch, buffer_size);
+
+    int count = snprintf(buffer, buffer_size,
+                         "{\"text\":\"%s %02d:%02d\",\"tooltip\":\"", name,
+                         times->tm_hour, times->tm_min);
+
     for (int i = 0; i < TIMEID_TimesCount; i++) {
         count += snprintf(buffer + count, buffer_size - count, "%s %02d:%02d%s",
                           TimeName[i], times[i].tm_hour, times[i].tm_min,
-                          i == TIMEID_Isha ? "" : "\\n");
+                          i == TIMEID_Isha ? "\"}" : "\\n");
     }
-
-    count += snprintf(buffer + count, buffer_size - count, "\"}");
 
     ftruncate(fd, count);
     lseek(fd, 0, SEEK_SET);
@@ -67,11 +63,13 @@ int write_current(int fd, struct tm *times, TimeID current)
     if (write(fd, buffer, count) == -1) {
         log_msg(LOGLEVEL_ERROR, "Error writing to the writer file '%s'",
                 strerror(errno));
+        arena_scratch_pop(&scratch);
         return EXIT_FAILURE;
     }
 
     fsync(fd);
 
+    arena_scratch_pop(&scratch);
     return EXIT_SUCCESS;
 }
 

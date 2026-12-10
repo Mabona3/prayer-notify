@@ -35,8 +35,7 @@ int app_init(AppContext *app_context, int argc, char *argv[])
 
     arena_scratch_push(&app_context->scratch_arena);
 
-    if (read_config(&app_context->sched.prayer_times,
-                    &app_context->scratch_arena)) {
+    if (read_config(app_context)) {
         return -1;
     }
 

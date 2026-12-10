@@ -60,6 +60,7 @@ int get_config_file(ScratchArena *scratch, char **config_file)
     return 0;
 }
 
+// TODO: fix those to be customizable
 int get_icon_file(ScratchArena *scratch, char **output)
 {
     return get_config_dir_child(scratch, "icon.jpg", output);
