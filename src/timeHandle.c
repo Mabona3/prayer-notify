@@ -72,23 +72,27 @@ double fix_hour(double a)
     return a;
 }
 
-inline double time_diff(double time1, double time2)
-{
-    return fix_hour(time2 - time1);
-}
+double time_diff(double time1, double time2) { return fix_hour(time2 - time1); }
 
 inline void time_add_day(struct tm *date)
 {
     ++date->tm_mday;
-    mktime(date);
     date->tm_hour = 0;
     date->tm_min = 0;
     date->tm_sec = 0;
     date->tm_isdst = -1;
+    mktime(date);
+}
+
+time_t time_add_min(struct tm *date, int minutes)
+{
+    date->tm_min += minutes;
+    date->tm_isdst = -1;
+    return mktime(date);
 }
 
 /* remove one day to the struct used in the midtime handler. */
-inline void time_sub_day(struct tm *date)
+void time_sub_day(struct tm *date)
 {
     --date->tm_mday;
     mktime(date);
@@ -97,7 +101,7 @@ inline void time_sub_day(struct tm *date)
     date->tm_sec = 0;
 }
 
-inline void set_date_preserve_time(struct tm *time, struct tm *date)
+void set_date_preserve_time(struct tm *time, struct tm *date)
 {
     int min = time->tm_min;
     int hour = time->tm_hour;
@@ -107,7 +111,7 @@ inline void set_date_preserve_time(struct tm *time, struct tm *date)
     time->tm_hour = hour;
 }
 
-inline Time convert_time_hms(int time)
+Time convert_time_hms(int time)
 {
     Time result;
     result.hours = time / 3600;

@@ -60,6 +60,7 @@ int get_config_file(ScratchArena *scratch, char **config_file)
     return 0;
 }
 
+// TODO: fix those to be customizable
 int get_icon_file(ScratchArena *scratch, char **output)
 {
     return get_config_dir_child(scratch, "icon.jpg", output);
@@ -114,7 +115,7 @@ int get_temp_file(ScratchArena *scratch, char **temp_dir)
 
 int create_parent_dir(const char *config_file)
 {
-    if (!config_file) return 1;
+    if (!config_file) return -1;
 
     ScratchArena scratch;
     arena_scratch_push(&scratch);
@@ -124,7 +125,7 @@ int create_parent_dir(const char *config_file)
     if (!config_dup) {
         log_msg(LOGLEVEL_ERROR, "Memory allocation failed");
         arena_scratch_pop(&scratch);
-        return 1;
+        return -1;
     }
     strcpy(config_dup, config_file);
 
@@ -132,7 +133,7 @@ int create_parent_dir(const char *config_file)
     if (config_dir == NULL) {
         log_msg(LOGLEVEL_ERROR, "dirname failed on %s", config_dup);
         arena_scratch_pop(&scratch);
-        return 1;
+        return -1;
     }
 
     struct stat st;
@@ -143,7 +144,7 @@ int create_parent_dir(const char *config_file)
             log_msg(LOGLEVEL_ERROR, "Could not create directory '%s': %s",
                     config_dir, strerror(errno));
             arena_scratch_pop(&scratch);
-            return 1;
+            return -1;
         }
     }
 

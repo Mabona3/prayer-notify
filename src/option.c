@@ -137,10 +137,12 @@ int parse_inputs(PrayerTimes *prayerTimes, int argc, char **argv)
                                      ADJUSTINGMETHOD_COUNT, argv[i],
                                      &prayerTimes->adjust_high_lats))
                 return -1;
-        } else if (!strcmp(argv[i], "--dhuhr-minutes")) {
-            if (handle_double_option(argc, &i, argv,
-                                     &prayerTimes->dhuhr_minutes, argv[i - 1]))
-                return -1;
+            // TODO: make the alterations
+            // } else if (!strcmp(argv[i], "--dhuhr-minutes")) {
+            //     if (handle_double_option(argc, &i, argv,
+            //                              &prayerTimes->dhuhr_minutes, argv[i
+            //                              - 1]))
+            //         return -1;
         } else {
             log_msg(LOGLEVEL_WARN, "Unknown option: %s", argv[i]);
         }

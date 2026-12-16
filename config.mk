@@ -1,6 +1,6 @@
 CC?=gcc
 NAME=prayer-notify
-DEBUGGER=gdb
+DEBUGGER?=gdb
 
 SRC_DIR=src
 BUILD_DIR=build
