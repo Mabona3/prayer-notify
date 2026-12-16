@@ -1,10 +1,6 @@
 #ifndef NOTIFY_H
 #define NOTIFY_H
 
-#include <glib.h>
-#include <libnotify/notify.h>
-#include <pthread.h>
-
 #include "state_def.h"
 
 #define NOTIFICATION_NAME "Prayer Times"

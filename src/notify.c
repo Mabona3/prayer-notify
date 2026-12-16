@@ -2,7 +2,7 @@
 
 #include <assert.h>
 #include <glib.h>
-#include <libnotify/notification.h>
+#include <libnotify/notify.h>
 #include <pthread.h>
 #include <stdio.h>
 
