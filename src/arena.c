@@ -5,7 +5,18 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+
+#define _DEFAULT_SOURCE
 #include <sys/mman.h>
+
+
+#ifndef MAP_ANONYMOUS
+#ifdef MAP_ANON
+#define MAP_ANONYMOUS MAP_ANON
+#else
+#error "No anonymous mmap flag available on this platform"
+#endif
+#endif
 
 #include "logger.h"
 
