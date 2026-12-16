@@ -36,6 +36,7 @@ int app_init(AppContext *app_context, int argc, char *argv[])
     arena_scratch_push(&app_context->scratch_arena);
 
     if (read_config(app_context)) {
+        arena_scratch_pop(&app_context->scratch_arena);
         return -1;
     }
 
@@ -44,27 +45,32 @@ int app_init(AppContext *app_context, int argc, char *argv[])
     int parse_status;
     if ((parse_status =
              parse_inputs(&app_context->sched.prayer_times, argc, argv)) != 0) {
+        arena_scratch_pop(&app_context->scratch_arena);
         return parse_status;
     }
 
     app_context->sched.temp_fd = check_temp_file();
     if (app_context->sched.temp_fd < 0) {
         log_msg(LOGLEVEL_ERROR, "Another instance is running\n");
+        arena_scratch_pop(&app_context->scratch_arena);
         return 1;
     }
 
     if (get_icon_file(&app_context->scratch_arena, &app_context->notif.icon)) {
         log_msg(LOGLEVEL_ERROR, "get_icon_file failed!");
+        arena_scratch_pop(&app_context->scratch_arena);
         return -1;
     }
 
     int ret = init_notify(app_context);
     if (ret < 0) {
+        arena_scratch_pop(&app_context->scratch_arena);
         return -1;
     }
 
     ret = sched_init(app_context);
     if (ret < 0) {
+        arena_scratch_pop(&app_context->scratch_arena);
         return -1;
     }
 
@@ -82,6 +88,6 @@ void app_quit(AppContext *app_context)
     uninit_athan(&app_context->athan);
     close_current_writer(app_context->sched.temp_fd);
     deinit_notify(app_context);
-    arena_destroy();
     arena_scratch_pop(&app_context->scratch_arena);
+    arena_destroy();
 }

@@ -14,6 +14,7 @@
 #include "config.h"
 #include "logger.h"
 #include "prayerTimes.h"
+#include "state_def.h"
 
 void close_current_writer(int fd)
 {
@@ -24,38 +25,79 @@ void close_current_writer(int fd)
     char *temp_file = NULL;
     ScratchArena scratch;
     arena_scratch_push(&scratch);
-    if (get_temp_file(&scratch, &temp_file) ||
-        remove(temp_file) != EXIT_SUCCESS) {
+    if (get_temp_file(&scratch, &temp_file)) {
+        log_msg(LOGLEVEL_ERROR, "Error getting temp file");
+    } else if (remove(temp_file) != EXIT_SUCCESS) {
         log_msg(LOGLEVEL_ERROR, "Error removing %s: '%s'", temp_file,
                 strerror(errno));
-        arena_scratch_pop(&scratch);
-        return;
+    } else {
+        log_msg(LOGLEVEL_DEBUG, "file %s removed successfully", temp_file);
     }
 
-    log_msg(LOGLEVEL_DEBUG, "file %s removed successfully", temp_file);
     arena_scratch_pop(&scratch);
     return;
 }
 
-// TODO: handle deleted files as well
-int write_current(int fd, struct tm *times, const char *name)
+int write_current(int fd, Reminder *reminders, int reminder_count, int current)
 {
+    char pre[12] = "";
+    int pre_size = 0;
+
+    if (reminders[current].time.offset != 0) {
+        pre_size =
+            snprintf(pre, 12, "(%s) ", TimeName[reminders[current].time.base]);
+    }
+
+    int buffer_size =
+        snprintf(NULL, 0, "{\"text\":\"%s%s %02d:%02d\",\"tooltip\":\"",
+                 reminders[current].name, pre, reminders[current].stime.tm_hour,
+                 reminders[current].stime.tm_min);
+
+    for (int i = 0; i < reminder_count; i++) {
+        pre[0] = '\0';
+        pre_size = 0;
+        if (reminders[i].time.offset != 0) {
+            pre_size =
+                snprintf(pre, 12, "(%s) ", TimeName[reminders[i].time.base]);
+        }
+        buffer_size += snprintf(
+            NULL, 0, "%s%.*s %02d:%02d%s", pre, 25 - pre_size,
+            reminders[i].name, reminders[i].stime.tm_hour,
+            reminders[i].stime.tm_min, i == reminder_count - 1 ? "\"}" : "\\n");
+    }
+    ++buffer_size;
+
     ScratchArena scratch;
-
-    int buffer_size = strlen(name) + 190;
-
     arena_scratch_push(&scratch);
     char *buffer = arena_push(&scratch, buffer_size);
-
-    int count = snprintf(buffer, buffer_size,
-                         "{\"text\":\"%s %02d:%02d\",\"tooltip\":\"", name,
-                         times->tm_hour, times->tm_min);
-
-    for (int i = 0; i < TIMEID_TimesCount; i++) {
-        count += snprintf(buffer + count, buffer_size - count, "%s %02d:%02d%s",
-                          TimeName[i], times[i].tm_hour, times[i].tm_min,
-                          i == TIMEID_Isha ? "\"}" : "\\n");
+    if (buffer == NULL) {
+        log_msg(LOGLEVEL_ERROR, "failed to allocate memory");
+        arena_scratch_pop(&scratch);
+        return -ENOMEM;
     }
+
+    if (reminders[current].time.offset != 0) {
+        pre_size =
+            snprintf(pre, 12, "(%s) ", TimeName[reminders[current].time.base]);
+    }
+    int count = snprintf(
+        buffer, buffer_size, "{\"text\":\"%s%s %02d:%02d\",\"tooltip\":\"", pre,
+        reminders[current].name, reminders[current].stime.tm_hour,
+        reminders[current].stime.tm_min);
+
+    for (int i = 0; i < reminder_count; i++) {
+        pre[0] = '\0';
+        pre_size = 0;
+        if (reminders[i].time.offset != 0) {
+            pre_size =
+                snprintf(pre, 12, "(%s) ", TimeName[reminders[i].time.base]);
+        }
+        count += snprintf(
+            buffer + count, buffer_size - count, "%s%.*s %02d:%02d%s", pre,
+            25 - pre_size, reminders[i].name, reminders[i].stime.tm_hour,
+            reminders[i].stime.tm_min, i == reminder_count - 1 ? "\"}" : "\\n");
+    }
+    buffer[count] = '\0';
 
     ftruncate(fd, count);
     lseek(fd, 0, SEEK_SET);
@@ -96,7 +138,7 @@ int check_temp_file(void)
             perror("flock");
         }
         close(fd);
-        return -1;
+        fd = -1;
     }
 
     arena_scratch_pop(&scratch);

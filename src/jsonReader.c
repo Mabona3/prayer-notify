@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <cjson/cJSON.h>
+#include <ctype.h>
 #include <errno.h>
 #include <math.h>
 #include <stdio.h>
@@ -12,7 +13,6 @@
 #include "config.h"
 #include "logger.h"
 #include "prayerTimes.h"
-#include "reminders.h"
 #include "state_def.h"
 
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
@@ -138,48 +138,22 @@ int read_config(AppContext *app_context)
         return -1;
     }
 
-    fill_prayer_times(json, &app_context->sched.prayer_times);
-    fill_alteration(json, &app_context->sched.prayer_times);
-    fill_athan_times(json, app_context);
+    if (fill_prayer_times(json, &app_context->sched.prayer_times) < 0) {
+        return -1;
+    }
+
+    if (fill_alteration(json, &app_context->sched.prayer_times) < 0) {
+        return -1;
+    }
+
+    if (fill_athan_times(json, app_context) < 0) {
+        return -1;
+    }
 
     // delete the JSON object
     cJSON_Delete(json);
     fclose(file);
     return 0;
-}
-
-int generate_reminders(AppContext *app_context, Reminder **reminders)
-{
-    int reminder_count = TIMEID_TimesCount;
-    *reminders = arena_push(&app_context->scratch_arena,
-                            reminder_count * sizeof(Reminder));
-
-    for (TimeID id = TIMEID_Fajr; id < TIMEID_TimesCount; ++id) {
-        (*reminders)[id] =
-            (Reminder){.name = (char *)TimeName[id],
-                       .state = (id != TIMEID_Sunset && id != TIMEID_Sunrise)
-                                    ? REMINDER_ALL
-                                    : REMINDER_NONE,
-                       .time = {
-                           .base = id,
-                           .offset = 0,
-                       }};
-    }
-
-    for (int i = 0; i < app_context->sched.reminder_count; ++i) {
-        for (int j = 0; j < reminder_count; ++j) {
-            if (reminder_time_equivalent(
-                    &(*reminders)[j].time,
-                    &app_context->sched.reminder[i].time)) {
-                (*reminders)[j] = app_context->sched.reminder[i];
-                continue;
-            }
-        }
-        ++reminder_count;
-        arena_push(&app_context->scratch_arena, sizeof(Reminder));
-    }
-
-    return reminder_count;
 }
 
 int fill_alteration(cJSON *json, PrayerTimes *prayerTimes)
@@ -282,9 +256,13 @@ int fill_athan_times(cJSON *json, AppContext *app_context)
     app_context->sched.reminder =
         arena_push(&app_context->scratch_arena, sizeof(Reminder) * arr_size);
 
+    app_context->sched.reminder_count = 0;
+
     for (int i = 0; i < arr_size; ++i) {
         app_context->sched.reminder[app_context->sched.reminder_count] =
             (Reminder){0};
+        Reminder *reminder =
+            &app_context->sched.reminder[app_context->sched.reminder_count];
         cJSON *item = cJSON_GetArrayItem(arr, i);
         assert(item);
         if (item == NULL) {
@@ -294,11 +272,8 @@ int fill_athan_times(cJSON *json, AppContext *app_context)
         }
         cJSON *time_value = cJSON_GetObjectItemCaseSensitive(item, "time");
         if (time_value != NULL && cJSON_IsString(time_value)) {
-            if (validate_time_value(
-                    time_value->valuestring,
-                    &app_context->sched
-                         .reminder[app_context->sched.reminder_count]
-                         .time) != 0) {
+            if (validate_time_value(time_value->valuestring, &reminder->time) !=
+                0) {
                 log_msg(LOGLEVEL_ERROR, "Invalid time value %s",
                         time_value->valuestring);
                 continue;
@@ -308,29 +283,38 @@ int fill_athan_times(cJSON *json, AppContext *app_context)
                     "failed to retrieve reminder time index %d falling to time "
                     "value",
                     i);
+            continue;
         }
         ++app_context->sched.reminder_count;
 
         cJSON *name_value = cJSON_GetObjectItemCaseSensitive(item, "name");
         if (name_value != NULL) {
             int name_len = strlen(name_value->valuestring);
-            app_context->sched.reminder[app_context->sched.reminder_count - 1]
-                .name = arena_push(&app_context->scratch_arena, name_len);
-            snprintf(app_context->sched
-                         .reminder[app_context->sched.reminder_count - 1]
-                         .name,
-                     name_len + 1, "%s", name_value->valuestring);
+            reminder->name = arena_push(&app_context->scratch_arena,
+                                        (name_len + 1) * sizeof(char));
+            snprintf(reminder->name, name_len + 1, "%s",
+                     name_value->valuestring);
 
         } else {
             log_msg(
                 LOGLEVEL_ERROR,
                 "failed to retrieve reminder name index %d falling 'Custom'",
                 i);
-            app_context->sched.reminder[app_context->sched.reminder_count - 1]
-                .name = "Custom";
+            reminder->name = "Custom";
         }
+
+        reminder->state = json_retrieve_enum_array(item, reminder_state_names,
+                                                   REMINDER_COUNT, "state");
+        if (reminder->state < 0) {
+            reminder->state = REMINDER_NONE;
+            log_msg(
+                LOGLEVEL_DEBUG,
+                "reminder state couldn't be retrieved falling to 'disabled'");
+        }
+
         log_msg(
-            LOGLEVEL_DEBUG, "Added reminder %s: base : %s, offset: %d",
+            LOGLEVEL_DEBUG,
+            "Added reminder %s: base : %s, offset: %d, state: %d",
             app_context->sched.reminder[app_context->sched.reminder_count - 1]
                 .name,
             app_context->sched.reminder[app_context->sched.reminder_count - 1]
@@ -340,7 +324,9 @@ int fill_athan_times(cJSON *json, AppContext *app_context)
                                .time.base]
                 : "All",
             app_context->sched.reminder[app_context->sched.reminder_count - 1]
-                .time.offset);
+                .time.offset,
+            app_context->sched.reminder[app_context->sched.reminder_count - 1]
+                .state);
     }
 
     return 0;
@@ -355,8 +341,8 @@ int validate_time_value(const char *time_value, Reminder_time *time)
         return -1;
     }
 
-    for (; time_value[len - 1] == ' ' && len > 0; --len);
-    for (; time_value[0] == ' ' && len > 0; --len, ++time_value);
+    for (; len > 0 && isspace(time_value[len - 1]); --len);
+    for (; len > 0 && isspace(time_value[0]); --len, ++time_value);
 
     for (TimeID i = 0; i < TIMEID_TimesCount; ++i) {
         int n = strlen(TimeName[i]);
@@ -367,6 +353,7 @@ int validate_time_value(const char *time_value, Reminder_time *time)
             time->base = i;
             time_value += n;
             len -= n;
+            break;
         }
     }
 
@@ -381,7 +368,7 @@ int validate_time_value(const char *time_value, Reminder_time *time)
     }
 
     // trimming right
-    for (; time_value[0] == ' ' && len > 0; --len, ++time_value);
+    for (; len > 0 && isspace(time_value[0]); --len, ++time_value);
     if (len == 0) {
         time->offset = 0;
         return 0;
@@ -390,17 +377,23 @@ int validate_time_value(const char *time_value, Reminder_time *time)
     // check for the operator
     if (time_value[0] != '-' && time_value[0] != '+') {
         log_msg(LOGLEVEL_ERROR, "Expected operator found %c", time_value[0]);
+        return -1;
     }
 
     char operator = time_value[0];
     --len, ++time_value;
-    for (; time_value[0] == ' '; --len, ++time_value);
+    for (; isspace(time_value[0]); --len, ++time_value);
 
     ScratchArena scratch = {0};
 
     arena_scratch_push(&scratch);
 
-    char *number = arena_push(&scratch, len + 1);
+    char *number = arena_push(&scratch, len + 2);
+    if (number == NULL) {
+        log_msg(LOGLEVEL_ERROR, "failed to allocate memory");
+        return -ENOMEM;
+    }
+
     int number_len = 1;
 
     number[0] = operator;
@@ -413,11 +406,12 @@ int validate_time_value(const char *time_value, Reminder_time *time)
 
     log_msg(LOGLEVEL_DEBUG, "parsed %d from %s", time->offset, number);
 
-    time->offset = atoi(number);
-
-    if (time->offset == 0) {
-        log_msg(LOGLEVEL_ERROR, "Invalid offset 0 parsed from %s", number);
-        arena_scratch_pop(&scratch);
+    char *end = NULL;
+    time->offset = (int)strtol(number, &end, 10);
+    if (end != number + number_len) {
+        log_msg(LOGLEVEL_ERROR,
+                "Invalid offset provided should provide \"(prayerName|all) +/- "
+                "number\"");
         return -1;
     }
 
@@ -472,7 +466,11 @@ char *read_file(FILE *file, ScratchArena *scratch)
         return NULL;
     }
 
-    size_t file_size = ftell(file);
+    long file_size = ftell(file);
+    if (file_size < 0) {
+        log_msg(LOGLEVEL_ERROR, "ftell error");
+        return NULL;
+    }
 
     if (fseek(file, 0, SEEK_SET) != 0) {
         log_msg(LOGLEVEL_ERROR, "fseek failed %s", strerror(errno));
@@ -480,16 +478,17 @@ char *read_file(FILE *file, ScratchArena *scratch)
     }
 
     // TODO: Support wchar
-    char *buffer = arena_push(scratch, file_size * sizeof(char));
+    char *buffer = arena_push(scratch, (file_size + 1) * sizeof(char));
     if (buffer == NULL) {
         log_msg(LOGLEVEL_ERROR, "file buffer allocation failed");
         return NULL;
     }
 
-    if (fread(buffer, sizeof(*buffer), file_size, file) != file_size) {
+    if ((long)fread(buffer, sizeof(*buffer), file_size, file) != file_size) {
         log_msg(LOGLEVEL_ERROR, "error reading file");
         return NULL;
     }
+    buffer[file_size] = '\0';
 
     return buffer;
 }

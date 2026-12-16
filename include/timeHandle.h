@@ -34,11 +34,14 @@ double fix_hour(double a);
 /* compute the difference between two times  */
 double time_diff(double time1, double time2);
 
-/* add one day to the struct used in the midtime handler. */
+/* add one day to the struct */
 void time_add_day(struct tm *date);
 
-/* add one day to the struct used in the midtime handler. */
+/* sub one day to the struct */
 void time_sub_day(struct tm *date);
+
+/* add to minute the struct */
+time_t time_add_min(struct tm *date, int minutes);
 
 /* convert time_t into hours, minutes and seconds */
 Time convert_time_hms(int time);

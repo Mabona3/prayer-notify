@@ -10,8 +10,7 @@
 #include "glib-object.h"
 #include "glibconfig.h"
 #include "logger.h"
-
-extern TimeID current_time;
+#include "state_def.h"
 
 void *notify_thread(void *args);
 
@@ -40,8 +39,6 @@ static gboolean notification_update(gpointer data)
 {
     NotificationContext *notif = (NotificationContext *)data;
     log_msg(LOGLEVEL_DEBUG, "invoking the update_show function");
-    notify_notification_update(notif->notify, NOTIFICATION_NAME,
-                               TimeName[notif->current_time], notif->icon);
 
     notify_notification_show(notif->notify, NULL);
 
@@ -78,6 +75,11 @@ int init_notify(AppContext *app_context)
     app_context->notif.notify =
         notify_notification_new(NOTIFICATION_NAME, NULL, NULL);
 
+    if (!app_context->notif.notify) {
+        log_msg(LOGLEVEL_ERROR, "notify notification creation failed");
+        return -1;
+    }
+
     notify_notification_add_action(app_context->notif.notify, "toggle",
                                    "toggle", on_notification_action,
                                    &app_context->athan, NULL);
@@ -88,11 +90,6 @@ int init_notify(AppContext *app_context)
                                  g_variant_new_boolean(TRUE));
     notify_notification_set_timeout(app_context->notif.notify,
                                     NOTIFY_EXPIRES_NEVER);
-
-    if (!app_context->notif.notify) {
-        log_msg(LOGLEVEL_ERROR, "notify notification creation failed");
-        return -1;
-    }
 
     if (pthread_create(&app_context->notif.thread_id, NULL, notify_thread,
                        app_context)) {
@@ -107,16 +104,26 @@ int init_notify(AppContext *app_context)
     return 0;
 }
 
-void send_notification(AppContext *app_context)
+void send_notification(AppContext *app_context, Reminder *reminders)
 {
     log_msg(LOGLEVEL_DEBUG, "Sending notification for %s",
-            TimeName[app_context->notif.current_time]);
+            reminders[app_context->notif.current_time].name);
 
     while (!g_main_loop_is_running(app_context->notif.main_loop));
-    g_main_context_invoke(app_context->notif.main_context, notification_update,
-                          &app_context->notif);
-    g_main_context_invoke(app_context->notif.main_context,
-                          (GSourceFunc)start_athan, &app_context->athan);
+
+    if (reminders[app_context->notif.current_time].state != REMINDER_NONE) {
+        notify_notification_update(
+            app_context->notif.notify, NOTIFICATION_NAME,
+            reminders[app_context->notif.current_time].name,
+            app_context->notif.icon);
+        g_main_context_invoke(app_context->notif.main_context,
+                              notification_update, &app_context->notif);
+    }
+
+    if (reminders[app_context->notif.current_time].state == REMINDER_ALL) {
+        g_main_context_invoke(app_context->notif.main_context,
+                              (GSourceFunc)start_athan, &app_context->athan);
+    }
 }
 
 void deinit_notify(AppContext *app_context)

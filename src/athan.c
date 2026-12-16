@@ -50,6 +50,7 @@ int init_athan(Athan_ctx *athan)
                                      &athan->sound);
 
     if (result != MA_SUCCESS) {
+        ma_engine_uninit(&athan->engine);
         arena_scratch_pop(&scratch);
         log_msg(LOGLEVEL_ERROR, "failed to get read audio file");
         return -1;
