@@ -13,4 +13,6 @@ int write_current(int fd, Reminder *times, int reminder_count, int current);
 // delete and remove the cache from the temp file
 void close_current_writer(int fd);
 
+int build_config(const AppContext *app_context, const char *config_file);
+
 #endif  // !JSONWRITER_H

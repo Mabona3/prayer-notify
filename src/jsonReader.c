@@ -4,7 +4,6 @@
 #include <cjson/cJSON.h>
 #include <ctype.h>
 #include <errno.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,65 +13,9 @@
 #include "logger.h"
 #include "prayerTimes.h"
 #include "state_def.h"
+#include "writer.h"
 
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
-
-#define JSON_RETURN_WITH_ERROR(json, file) \
-    do {                                   \
-        cJSON_Delete(json);                \
-        fclose(file);                      \
-        return -1;                         \
-    } while (0)
-
-// PrayerTimes is the struct type that holds the data
-// json is the cJson struct that holds the json file data
-// location is the field in PrayerTimes struct that should be retrieved
-// tmp is a tmp cJson that holds the retrieved from the cjson.
-// name is the name of the field that should be retrieved from the struct
-#define JSON_RETRIEVE_DOUBLE(jsondata, json, location, tmp, name) \
-    do {                                                          \
-        (jsondata)->location = NAN;                               \
-        tmp = cJSON_GetObjectItemCaseSensitive(json, name);       \
-        if (cJSON_IsNumber(tmp)) {                                \
-            (jsondata)->location = tmp->valuedouble;              \
-        } else {                                                  \
-            log_msg(LOGLEVEL_ERROR, "parsing '%s' failed", name); \
-            JSON_RETURN_WITH_ERROR(json, file);                   \
-        }                                                         \
-        log_msg(LOGLEVEL_DEBUG, "%s option is set to %lf", name,  \
-                (jsondata)->location);                            \
-    } while (0)
-
-// PrayerTimes is the struct type that holds the data
-// json is the cJson struct that holds the json file data
-// location is the field in PrayerTimes struct that should be retrieved
-// tmp is a tmp cJson that holds the retrieved from the cjson.
-// arr is an array that holds the string that should compared to find the enum
-// name is the name of the field that should be retrieved from the struct
-#define JSON_RETRIEVE_ENUM_ARRAY(jsondata, json, location, tmp, arr, type,   \
-                                 name)                                       \
-    do {                                                                     \
-        tmp = cJSON_GetObjectItemCaseSensitive(json, name);                  \
-        jsondata->location = (type)ARRAY_SIZE(arr);                          \
-        if (cJSON_IsString(tmp)) {                                           \
-            for (unsigned int i = 0; i < ARRAY_SIZE(arr); ++i) {             \
-                if (strcmp(arr[i], tmp->valuestring) == 0) {                 \
-                    jsondata->location = (type)i;                            \
-                    break;                                                   \
-                }                                                            \
-            }                                                                \
-            if ((jsondata)->location == (type)ARRAY_SIZE(arr)) {             \
-                log_msg(LOGLEVEL_ERROR,                                      \
-                        "Error parsing config file '%s': Invalid value\n",   \
-                        name);                                               \
-                JSON_RETURN_WITH_ERROR(json, file);                          \
-            }                                                                \
-        } else {                                                             \
-            log_msg(LOGLEVEL_ERROR,                                          \
-                    "Error parsing config file '%s': Invalid type\n", name); \
-            JSON_RETURN_WITH_ERROR(json, file);                              \
-        }                                                                    \
-    } while (0)
 
 static inline int json_retrieve_enum_array(const cJSON *json, const char **arr,
                                            const int n, const char *name)
@@ -97,7 +40,6 @@ static inline int json_retrieve_enum_array(const cJSON *json, const char **arr,
 // PrayerTimes. the config_file is assumed to be in .config and has a
 // parent dir that could be not found so when failing the parent dir
 // will be created and then the file will be created
-static int build_default_config(PrayerTimes *data, const char *config_file);
 static char *read_file(FILE *file, ScratchArena *scratch);
 static inline int json_retrieve_double(cJSON *json, double *data,
                                        const char *name);
@@ -127,8 +69,7 @@ int read_config(AppContext *app_context)
     }
 
     if (!(file = fopen(config_file, "r"))) {
-        int ret =
-            build_default_config(&app_context->sched.prayer_times, config_file);
+        int ret = build_config(NULL, config_file);
         return (ret != 0) ? -1 : 0;
     }
 
@@ -198,25 +139,24 @@ int fill_prayer_times(cJSON *json, PrayerTimes *prayerTimes)
     //     if (json_retrieve_double(json, &methodConfig.fajr_angle,
     //                              "fajr_angle")) {
     //         log_msg(LOGLEVEL_ERROR, "Failed to parse 'fajr_angle'");
-    //         JSON_RETURN_WITH_ERROR(json, file);
+    //         return -1;
     //     }
     //
     //     set_fajr_angle(methodConfig.fajr_angle);
-    //     JSON_RETRIEVE_DOUBLE(&methodConfig, json, isha_value, tmp,
-    //                          "isha_angle");
+    //     json_retrieve_double(json, &methodConfig.isha_value, "isha_angle");
     //     if (methodConfig.isha_value != 0) {
     //         set_isha_angle(methodConfig.isha_value);
     //     } else {
-    //         JSON_RETRIEVE_DOUBLE(&methodConfig, json, isha_value, tmp,
+    //         json_retrieve_double(json, &methodConfig.isha_value,
     //                              "isha_minutes");
     //         set_isha_minutes(methodConfig.isha_value);
     //     }
-    //     JSON_RETRIEVE_DOUBLE(&methodConfig, json, maghrib_value, tmp,
+    //     json_retrieve_double(json, &methodConfig.maghrib_value,
     //                          "maghrib_angle");
     //     if (methodConfig.maghrib_value != 0) {
     //         set_maghrib_angle(methodConfig.maghrib_value);
     //     } else {
-    //         JSON_RETRIEVE_DOUBLE(&methodConfig, json, maghrib_value, tmp,
+    //         json_retrieve_double(json, &methodConfig.maghrib_value,
     //                              "maghrib_minutes");
     //         set_isha_minutes(methodConfig.isha_value);
     //     }
@@ -416,46 +356,6 @@ int validate_time_value(const char *time_value, Reminder_time *time)
     }
 
     arena_scratch_pop(&scratch);
-    return 0;
-}
-
-int build_default_config(PrayerTimes *data, const char *config_file)
-{
-    char buffer[512];
-    FILE *file = fopen(config_file, "w");
-    if (!file) {
-        log_msg(LOGLEVEL_ERROR, "Could not create file '%s': %s", config_file,
-                strerror(errno));
-        return -1;
-    }
-
-    int written = snprintf(
-        buffer, sizeof(buffer),
-        "{\n"
-        "\t\"lat\": %lf,\n"
-        "\t\"lng\": %lf,\n"
-        "\t\"Juristic\": \"%s\",\n"
-        "\t\"Calculation\": \"%s\",\n"
-        "\t\"Adjusting\": \"%s\",\n"
-        "\t\"fajr_angle\": %lf,\n"
-        "\t\"isha_angle\": %lf,\n"
-        "\t\"maghrib_angle\": %lf,\n"
-        "\t\"isha_minutes\": %lf,\n"
-        "\t\"maghrib_minutes\": %lf\n"
-        "}\n",
-        data->latitude, data->longitude, Juristic[data->asr_juristic],
-        Calculation[data->calc_method], Adjusting[data->adjust_high_lats], 0.0f,
-        0.0f, 0.0f, 0.0f, 0.0f);
-
-    if (written < 0 || (size_t)written >= sizeof(buffer) ||
-        (fwrite(buffer, 1, written, file) != (size_t)written)) {
-        log_msg(LOGLEVEL_ERROR, "Failed to write the config file '%s': %s",
-                config_file, strerror(errno));
-        fclose(file);
-        return -1;
-    }
-
-    fclose(file);
     return 0;
 }
 

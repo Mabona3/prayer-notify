@@ -16,6 +16,28 @@
 #include "prayerTimes.h"
 #include "state_def.h"
 
+static const char *default_config =
+    "{\n"
+    "\"\t\"prayer\": {\"\n"
+    "\t\"lat\": 0.0,\n"
+    "\t\"lng\": 0.0,\n"
+    "\t\"Juristic\": \"Shafii\"\n"
+    "\t\"Calculation\": \"Egypt\"\n"
+    "\t\"Adjusting\": \"MidNight\"\n"
+    "},\n"
+    "\"alteration\": {\n"
+    "\"Fajr\": 0,\n"
+    "\"Sunrise\": 0,\n"
+    "\"Dhuhr\": 0,\n"
+    "\"Asr\": 0,\n"
+    "\"Sunset\": 0,\n"
+    "\"Maghrib\": 0,\n"
+    "\"Isha\": 0\n"
+    "},\n"
+    "\"reminders\": [\n"
+    "]\n"
+    "}";
+
 void close_current_writer(int fd)
 {
     if (close(fd) != 0) {
@@ -143,4 +165,26 @@ int check_temp_file(void)
 
     arena_scratch_pop(&scratch);
     return fd;
+}
+
+int build_config(const AppContext *app_context, const char *config_file)
+{
+    FILE *file = fopen(config_file, "w");
+    if (!file) {
+        log_msg(LOGLEVEL_ERROR, "Could not create file '%s': %s", config_file,
+                strerror(errno));
+        return -1;
+    }
+
+    if (app_context == NULL) {
+        if (fwrite(default_config, 1, strlen(default_config), file) < 0) {
+            log_msg(LOGLEVEL_ERROR, "Failed to write the config file '%s': %s",
+                    config_file, strerror(errno));
+            fclose(file);
+            return -1;
+        }
+    }
+
+    fclose(file);
+    return 0;
 }
