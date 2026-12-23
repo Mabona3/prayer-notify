@@ -177,12 +177,8 @@ int build_config(const AppContext *app_context, const char *config_file)
     }
 
     if (app_context == NULL) {
-        if (fwrite(default_config, 1, strlen(default_config), file) < 0) {
-            log_msg(LOGLEVEL_ERROR, "Failed to write the config file '%s': %s",
-                    config_file, strerror(errno));
-            fclose(file);
-            return -1;
-        }
+        fwrite(default_config, 1, strlen(default_config), file);
+        fclose(file);
     }
 
     fclose(file);
