@@ -8,6 +8,8 @@
 #include "config.h"
 #include "logger.h"
 #include "prayerTimes.h"
+#include "reminders.h"
+#include "state_def.h"
 #include "timeHandle.h"
 #include "version.h"
 
@@ -38,9 +40,11 @@ static void print_debug_help(PrayerTimes *prayerTimes);
 static void print_next_prayer(PrayerTimes *prayerTimes);
 static void print_all_prayers(PrayerTimes *prayerTimes);
 static void print_previous_prayer(PrayerTimes *prayerTimes);
+static void print_all_reminders(AppContext *app_context);
 
-int parse_inputs(PrayerTimes *prayerTimes, int argc, char **argv)
+int parse_inputs(AppContext *app_context, int argc, char **argv)
 {
+    PrayerTimes *prayerTimes = &app_context->sched.prayer_times;
     for (int i = 1; i < argc; i++) {
         if (COMMAND("--help", "-h")) {
             if (i + 1 == argc || argv[i + 1][0] == '-')
@@ -55,6 +59,9 @@ int parse_inputs(PrayerTimes *prayerTimes, int argc, char **argv)
             return 1;
         } else if (COMMAND("--all", "-a")) {
             print_all_prayers(prayerTimes);
+            return 1;
+        } else if (COMMAND("--reminder", "-r")) {
+            print_all_reminders(app_context);
             return 1;
         } else if (COMMAND("--log-level", "-l")) {
             ++i;
@@ -355,16 +362,41 @@ void print_next_prayer(PrayerTimes *prayerTimes)
            diff.seconds);
 }
 
+void print_all_reminders(AppContext *app_context)
+{
+    Reminder *reminders = NULL;
+    struct tm times_dates[TIMEID_TimesCount];
+    int reminder_count = generate_reminders(app_context, &reminders);
+    char pre[12] = "";
+    int pre_size;
+
+    update_times(&app_context->sched.prayer_times, times_dates);
+    reminder_update_times(reminders, reminder_count, times_dates);
+    for (int i = 0; i < reminder_count; ++i) {
+        pre[0] = '\0';
+        pre_size = 0;
+        if (reminders[i].time.offset != 0) {
+            pre_size +=
+                snprintf(pre, 12, "(%s) ", TimeName[reminders[i].time.base]);
+        }
+        pre_size += strlen(reminders[i].name);
+        printf("%s%s", pre, reminders[i].name);
+        for (int j = 0; j < 30 - pre_size; ++j) {
+            printf(" ");
+        }
+        printf("%02d:%02d\n", reminders[i].stime.tm_hour,
+               reminders[i].stime.tm_min);
+    }
+}
+
 void print_all_prayers(PrayerTimes *prayerTimes)
 {
     struct tm times_dates[TIMEID_TimesCount];
 
     update_times(prayerTimes, times_dates);
 
-    struct tm *date = localtime(&prayerTimes->time);
     for (TimeID timeid = 0; timeid < TIMEID_TimesCount; ++timeid) {
-        set_date_preserve_time(&times_dates[timeid], date);
-        printf("Prayer %s: %02d:%02d\n", TimeName[timeid],
+        printf("%-10s: %02d:%02d\n", TimeName[timeid],
                times_dates[timeid].tm_hour, times_dates[timeid].tm_min);
     }
 }

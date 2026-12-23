@@ -228,18 +228,28 @@ int fill_athan_times(cJSON *json, AppContext *app_context)
         ++app_context->sched.reminder_count;
 
         cJSON *name_value = cJSON_GetObjectItemCaseSensitive(item, "name");
+        int name_len = -1;
         if (name_value != NULL) {
-            int name_len = strlen(name_value->valuestring);
+            name_len = strlen(name_value->valuestring);
+        }
+
+        if (name_len < 20 && name_len > 0) {
             reminder->name = arena_push(&app_context->scratch_arena,
                                         (name_len + 1) * sizeof(char));
             snprintf(reminder->name, name_len + 1, "%s",
                      name_value->valuestring);
 
         } else {
-            log_msg(
-                LOGLEVEL_ERROR,
-                "failed to retrieve reminder name index %d falling 'Custom'",
-                i);
+            if (name_len > 20)
+                log_msg(LOGLEVEL_ERROR,
+                        "reminder name limit 20 character failed at index %d "
+                        "falling to 'Custom'",
+                        i);
+            else
+                log_msg(LOGLEVEL_ERROR,
+                        "failed to retrieve reminder name index %d falling to "
+                        "'Custom'",
+                        i);
             reminder->name = "Custom";
         }
 

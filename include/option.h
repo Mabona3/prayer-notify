@@ -1,15 +1,15 @@
 #ifndef COMMON_H
 #define COMMON_H
 
-#include "prayerTimes.h"
+#include "state_def.h"
 
 /*
  * parse the args to the main file.
- * @params prayerTimes PrayerTimes*
+ * @params app_context AppContext*
  * @params argc int the main argc
  * @params argv char *[]
  * @return 0 if the main has to continue 1 otherwise -1 if an error occured
  */
-int parse_inputs(PrayerTimes *prayerTimes, int argc, char *argv[]);
+int parse_inputs(AppContext *app_context, int argc, char **argv);
 
 #endif  // COMMON_H

@@ -63,31 +63,12 @@ void close_current_writer(int fd)
 int write_current(int fd, Reminder *reminders, int reminder_count, int current)
 {
     char pre[12] = "";
-    int pre_size = 0;
+    int buffer_size =
+        37 * reminder_count + 31 + strlen(reminders[current].name);
 
     if (reminders[current].time.offset != 0) {
-        pre_size =
-            snprintf(pre, 12, "(%s) ", TimeName[reminders[current].time.base]);
+        buffer_size += strlen(TimeName[reminders[current].time.base]) + 2;
     }
-
-    int buffer_size =
-        snprintf(NULL, 0, "{\"text\":\"%s%s %02d:%02d\",\"tooltip\":\"",
-                 reminders[current].name, pre, reminders[current].stime.tm_hour,
-                 reminders[current].stime.tm_min);
-
-    for (int i = 0; i < reminder_count; i++) {
-        pre[0] = '\0';
-        pre_size = 0;
-        if (reminders[i].time.offset != 0) {
-            pre_size =
-                snprintf(pre, 12, "(%s) ", TimeName[reminders[i].time.base]);
-        }
-        buffer_size += snprintf(
-            NULL, 0, "%s%.*s %02d:%02d%s", pre, 25 - pre_size,
-            reminders[i].name, reminders[i].stime.tm_hour,
-            reminders[i].stime.tm_min, i == reminder_count - 1 ? "\"}" : "\\n");
-    }
-    ++buffer_size;
 
     ScratchArena scratch;
     arena_scratch_push(&scratch);
@@ -99,25 +80,29 @@ int write_current(int fd, Reminder *reminders, int reminder_count, int current)
     }
 
     if (reminders[current].time.offset != 0) {
-        pre_size =
-            snprintf(pre, 12, "(%s) ", TimeName[reminders[current].time.base]);
+        snprintf(pre, 12, "(%s) ", TimeName[reminders[current].time.base]);
     }
     int count = snprintf(
         buffer, buffer_size, "{\"text\":\"%s%s %02d:%02d\",\"tooltip\":\"", pre,
         reminders[current].name, reminders[current].stime.tm_hour,
         reminders[current].stime.tm_min);
 
-    for (int i = 0; i < reminder_count; i++) {
-        pre[0] = '\0';
-        pre_size = 0;
+    for (int i = 0; i < reminder_count; ++i) {
         if (reminders[i].time.offset != 0) {
-            pre_size =
-                snprintf(pre, 12, "(%s) ", TimeName[reminders[i].time.base]);
+            snprintf(pre, 12, "(%s) ", TimeName[reminders[i].time.base]);
+        } else {
+            pre[0] = '\0';
         }
-        count += snprintf(
-            buffer + count, buffer_size - count, "%s%.*s %02d:%02d%s", pre,
-            25 - pre_size, reminders[i].name, reminders[i].stime.tm_hour,
-            reminders[i].stime.tm_min, i == reminder_count - 1 ? "\"}" : "\\n");
+        int pre_size = snprintf(buffer + count, buffer_size - count, "%s%s",
+                                pre, reminders[i].name);
+
+        memset(buffer + count + pre_size, ' ', 30 - pre_size);
+
+        count += 30;
+
+        count += snprintf(buffer + count, buffer_size - count, "%02d:%02d%s",
+                          reminders[i].stime.tm_hour, reminders[i].stime.tm_min,
+                          i == reminder_count - 1 ? "\"}" : "\\n");
     }
     buffer[count] = '\0';
 

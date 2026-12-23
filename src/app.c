@@ -43,8 +43,7 @@ int app_init(AppContext *app_context, int argc, char *argv[])
     app_context->sched.prayer_times.time = time(NULL);
 
     int parse_status;
-    if ((parse_status =
-             parse_inputs(&app_context->sched.prayer_times, argc, argv)) != 0) {
+    if ((parse_status = parse_inputs(app_context, argc, argv)) != 0) {
         arena_scratch_pop(&app_context->scratch_arena);
         return parse_status;
     }
