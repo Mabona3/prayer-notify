@@ -23,9 +23,7 @@ int main(int argc, char *argv[])
 {
     AppContext app_context = {0};
     int ret;
-    if ((ret = app_init(&app_context, argc, argv)) != 0) {
-        return ret != 1;
-    }
+    if ((ret = app_init(&app_context, argc, argv)) != 0) return ret != 1;
     app_run(&app_context);
     app_quit(&app_context);
     return 0;

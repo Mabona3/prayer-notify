@@ -27,6 +27,8 @@
         }                                                                    \
     while (0)
 
+extern Arena *arena;
+
 static int handle_array_options(const char *option_name,
                                 const char *method_array[],
                                 unsigned int method_count, const char *arg,
@@ -306,7 +308,7 @@ void print_debug_help(PrayerTimes *prayerTimes)
 {
     struct tm *t = localtime(&prayerTimes->time);
     ScratchArena scratch;
-    arena_scratch_push(&scratch);
+    arena_scratch_push(arena, &scratch);
     char *config_file;
     if (get_config_file(&scratch, &config_file)) {
         arena_scratch_pop(&scratch);

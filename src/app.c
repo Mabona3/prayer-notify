@@ -12,10 +12,13 @@
 #include "sched_task.h"
 #include "writer.h"
 
+Arena *arena;
+
 int app_init(AppContext *app_context, int argc, char *argv[])
 {
     init_logger();
-    if (arena_create()) {
+    arena = arena_create(MB(1));
+    if (arena == NULL) {
         log_msg(LOGLEVEL_ERROR, "arena_create() failed\n");
         return -1;
     }
@@ -33,7 +36,7 @@ int app_init(AppContext *app_context, int argc, char *argv[])
     app_context->sched.prayer_times = create_prayer_times(
         CALCULATION_Jafari, JURISTIC_Shafi, ADJUSTING_MidNight);
 
-    arena_scratch_push(&app_context->scratch_arena);
+    arena_scratch_push(arena, &app_context->scratch_arena);
 
     if (read_config(app_context)) {
         arena_scratch_pop(&app_context->scratch_arena);
@@ -88,5 +91,6 @@ void app_quit(AppContext *app_context)
     close_current_writer(app_context->sched.temp_fd);
     deinit_notify(app_context);
     arena_scratch_pop(&app_context->scratch_arena);
-    arena_destroy();
+    arena_destroy(arena);
+    arena_destroy(app_context->sched.reminder_arena.arena);
 }

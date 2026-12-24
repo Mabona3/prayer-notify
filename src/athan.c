@@ -6,6 +6,8 @@
 #include "config.h"
 #include "logger.h"
 
+extern Arena *arena;
+
 static void sound_end_callback(void *pUserData, ma_sound *pSound)
 {
     ma_sound_seek_to_pcm_frame(pSound, 0);
@@ -35,7 +37,7 @@ int init_athan(Athan_ctx *athan)
 
     char *audio_file = NULL;
 
-    arena_scratch_push(&scratch);
+    arena_scratch_push(arena, &scratch);
     if (get_audio_file(&scratch, &audio_file) > 0) {
         log_msg(LOGLEVEL_ERROR, "failed to get audio file");
         ma_engine_uninit(&athan->engine);

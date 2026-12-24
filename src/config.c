@@ -21,6 +21,8 @@ static int create_parent_dir(const char *config_file);
 static int get_config_dir_child(ScratchArena *scratch, const char *file_name,
                                 char **output);
 
+extern Arena *arena;
+
 int get_config_file(ScratchArena *scratch, char **config_file)
 {
     log_msg(LOGLEVEL_DEBUG, "Searching the PRAYER_NOTIFY_CONFIG env");
@@ -44,7 +46,7 @@ int get_config_file(ScratchArena *scratch, char **config_file)
     log_msg(LOGLEVEL_DEBUG, "Current CONFIG_FILE %s and Current offset is %d",
             CONFIG_FILE, offset);
     size_t len = strlen(default_home) + strlen(CONFIG_FILE) - offset + 2;
-    *config_file = arena_push(scratch, len);
+    *config_file = arena_push_aligned(scratch, len);
     if (*config_file == NULL) {
         log_msg(LOGLEVEL_ERROR, "Cannot malloc for config file");
         return -1;
@@ -83,7 +85,7 @@ int get_temp_file(ScratchArena *scratch, char **temp_dir)
         log_msg(LOGLEVEL_DEBUG, "'PRAYER_NOTIFY_TEMP' found as '%s'",
                 default_temp);
         int len = strlen(default_temp);
-        *temp_dir = arena_push(scratch, sizeof(char) * (len + 1));
+        *temp_dir = arena_push_aligned(scratch, sizeof(char) * (len + 1));
         if (!*temp_dir) {
             log_msg(LOGLEVEL_ERROR, "Memory allocation failed");
             return -1;
@@ -102,7 +104,7 @@ int get_temp_file(ScratchArena *scratch, char **temp_dir)
     }
 
     size_t len = strlen(default_temp) + strlen(TEMP_FILE) + 2;
-    *temp_dir = (char *)arena_push(scratch, len * sizeof(char));
+    *temp_dir = (char *)arena_push_aligned(scratch, len * sizeof(char));
     if (*temp_dir == NULL) {
         log_msg(LOGLEVEL_ERROR, "Failed to allocate memory for 'temp_dir'");
         return -1;
@@ -118,10 +120,10 @@ int create_parent_dir(const char *config_file)
     if (!config_file) return -1;
 
     ScratchArena scratch;
-    arena_scratch_push(&scratch);
+    arena_scratch_push(arena, &scratch);
 
     int len = strlen(config_file);
-    char *config_dup = arena_push(&scratch, sizeof(char) * (len + 1));
+    char *config_dup = arena_push_aligned(&scratch, sizeof(char) * (len + 1));
     if (!config_dup) {
         log_msg(LOGLEVEL_ERROR, "Memory allocation failed");
         arena_scratch_pop(&scratch);
@@ -161,7 +163,7 @@ int get_config_dir_child(ScratchArena *scratch, const char *file_name,
     }
 
     int config_file_len = strlen(config_file) + 1;
-    char *config_dir = arena_push(scratch, sizeof(char) * config_file_len);
+    char *config_dir = arena_push_aligned(scratch, sizeof(char) * config_file_len);
     if (config_dir == NULL) {
         log_msg(LOGLEVEL_ERROR, "Memory allocation failed");
         return -1;
@@ -170,7 +172,7 @@ int get_config_dir_child(ScratchArena *scratch, const char *file_name,
     strcpy(config_dir, config_file);
     char *parent_config_dir = dirname(config_dir);
     size_t len = strlen(parent_config_dir) + strlen(file_name) + 2;
-    *output = arena_push(scratch, sizeof(char) * len);
+    *output = arena_push_aligned(scratch, sizeof(char) * len);
     if (*output == NULL) {
         return -1;
     }

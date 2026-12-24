@@ -1,5 +1,6 @@
 #include "sched_task.h"
 
+#include "arena.h"
 #include "jsonReader.h"
 #include "logger.h"
 #include "notify.h"
@@ -34,12 +35,7 @@ void *sched_thread(void *args)
         close_notify(&app_context->notif);
         return NULL;
     }
-
-    if (reminders == NULL) {
-        app_context->sched.state = EXIT_STATE;
-    } else {
-        app_context->sched.state = RUNNING_STATE;
-    }
+    app_context->sched.state = RUNNING_STATE;
 
     sigset_t sigs;
     sigemptyset(&sigs);
@@ -84,19 +80,10 @@ void *sched_thread(void *args)
                     log_msg(LOGLEVEL_ERROR, "sigtimedwait error");
                 }
             } else {
-                // TODO: handle reloads
                 if (ret == SIGUSR1) {
-                    // app_context->sched.state = RELOAD_STATE;
-                    // log_msg(LOGLEVEL_DEBUG,
-                    //         "Signalled out from the sleep reloading");
-
-                    app_context->sched.state = RUNNING_STATE;
-                    log_msg(LOGLEVEL_DEBUG,
-                            "Signalled out from the to reload but reload "
-                            "is not working continuing");
-                    rem--;
-                    app_context->sched.prayer_times.time = time(NULL);
-                    continue;
+                    app_context->sched.state = RELOAD_STATE;
+                    log_msg(LOGLEVEL_DEBUG, "SIGUSR1 signal arrived");
+                    break;
                 } else {
                     app_context->sched.state = EXIT_STATE;
                     log_msg(LOGLEVEL_DEBUG,
@@ -122,9 +109,17 @@ void *sched_thread(void *args)
             } break;
             case RELOAD_STATE: {
                 app_context->sched.prayer_times.time = time(NULL);
+                arena_scratch_reset(&app_context->sched.reminder_arena);
                 if (read_config(app_context) == -1) {
                     app_context->sched.state = EXIT_STATE;
                     break;
+                }
+                reminder_count = generate_reminders(app_context, &reminders);
+                if (reminders == NULL || reminder_count < 0) {
+                    log_msg(LOGLEVEL_ERROR, "Failed to generate reminder");
+                    app_context->sched.state = EXIT_STATE;
+                } else {
+                    app_context->sched.state = RUNNING_STATE;
                 }
                 app_context->sched.state = RUNNING_STATE;
             } break;

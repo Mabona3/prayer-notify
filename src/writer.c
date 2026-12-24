@@ -16,6 +16,8 @@
 #include "prayerTimes.h"
 #include "state_def.h"
 
+extern Arena *arena;
+
 static const char *default_config =
     "{\n"
     "\"\t\"prayer\": {\"\n"
@@ -46,7 +48,7 @@ void close_current_writer(int fd)
 
     char *temp_file = NULL;
     ScratchArena scratch;
-    arena_scratch_push(&scratch);
+    arena_scratch_push(arena, &scratch);
     if (get_temp_file(&scratch, &temp_file)) {
         log_msg(LOGLEVEL_ERROR, "Error getting temp file");
     } else if (remove(temp_file) != EXIT_SUCCESS) {
@@ -71,8 +73,8 @@ int write_current(int fd, Reminder *reminders, int reminder_count, int current)
     }
 
     ScratchArena scratch;
-    arena_scratch_push(&scratch);
-    char *buffer = arena_push(&scratch, buffer_size);
+    arena_scratch_push(arena, &scratch);
+    char *buffer = arena_push_aligned(&scratch, buffer_size);
     if (buffer == NULL) {
         log_msg(LOGLEVEL_ERROR, "failed to allocate memory");
         arena_scratch_pop(&scratch);
@@ -126,7 +128,7 @@ int check_temp_file(void)
 {
     char *temp_file = NULL;
     ScratchArena scratch;
-    arena_scratch_push(&scratch);
+    arena_scratch_push(arena, &scratch);
     if (get_temp_file(&scratch, &temp_file)) {
         log_msg(LOGLEVEL_ERROR, "Error retreiving the temp file");
         arena_scratch_pop(&scratch);

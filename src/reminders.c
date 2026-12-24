@@ -9,6 +9,8 @@
 #include "prayerTimes.h"
 #include "timeHandle.h"
 
+extern Arena *arena;
+
 static int create_reminder(Reminder **reminder, Reminder *new,
                            int *reminder_count, ScratchArena *scratch_arena);
 
@@ -18,8 +20,8 @@ int reminder_time_compare(const Reminder *r1, const Reminder *r2);
 int generate_reminders(AppContext *app_context, Reminder **reminders)
 {
     int reminder_count = TIMEID_TimesCount;
-    *reminders = arena_push(&app_context->scratch_arena,
-                            reminder_count * sizeof(Reminder));
+    *reminders = arena_push_aligned(&app_context->sched.reminder_arena,
+                                    reminder_count * sizeof(Reminder));
 
     // generate the default reminders which is the five prayers, sunrise and
     // sunset with default none to the sunset and sunrise
@@ -49,9 +51,9 @@ int generate_reminders(AppContext *app_context, Reminder **reminders)
         if (repeated != -1) {
             (*reminders)[repeated] = (*reminders)[i];
         } else {
-            int ret =
-                create_reminder(reminders, app_context->sched.reminder + i,
-                                &reminder_count, &app_context->scratch_arena);
+            int ret = create_reminder(
+                reminders, app_context->sched.reminder + i, &reminder_count,
+                &app_context->sched.reminder_arena);
 
             if (ret < 0) {
                 return ret;
@@ -76,7 +78,7 @@ int create_reminder(Reminder **reminder, Reminder *new, int *reminder_count,
     }
 
     if (new->time.base == TIMEID_TimesCount) {
-        if (!arena_push(scratch_arena, sizeof(Reminder) * 5)) {
+        if (!arena_push_aligned(scratch_arena, sizeof(Reminder) * 5)) {
             log_msg(LOGLEVEL_ERROR,
                     "failed to allocate memory for then new reminder");
             return -ENOMEM;
@@ -92,7 +94,7 @@ int create_reminder(Reminder **reminder, Reminder *new, int *reminder_count,
         }
         *reminder_count += 5;
     } else {
-        if (!arena_push(scratch_arena, sizeof(Reminder))) {
+        if (!arena_push_aligned(scratch_arena, sizeof(Reminder))) {
             log_msg(LOGLEVEL_ERROR,
                     "failed to allocate memory for then new reminder");
             return -ENOMEM;

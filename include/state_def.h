@@ -56,6 +56,7 @@ typedef enum {
 } AppState;
 
 typedef struct {
+    ScratchArena reminder_arena;
     pthread_t thread_id;
     PrayerTimes prayer_times;
     int reminder_count;

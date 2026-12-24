@@ -17,6 +17,8 @@
 
 #define ARRAY_SIZE(arr) (sizeof(arr) / sizeof((arr)[0]))
 
+extern Arena *arena;
+
 static inline int json_retrieve_enum_array(const cJSON *json, const char **arr,
                                            const int n, const char *name)
 {
@@ -62,7 +64,7 @@ int read_config(AppContext *app_context)
 
     ScratchArena file_scratch;
 
-    arena_scratch_push(&file_scratch);
+    arena_scratch_push(arena, &file_scratch);
     if (get_config_file(&file_scratch, &config_file)) {
         log_msg(LOGLEVEL_ERROR, "Error getting the config file.\n");
         return -1;
@@ -193,8 +195,15 @@ int fill_athan_times(cJSON *json, AppContext *app_context)
 
     int arr_size = cJSON_GetArraySize(arr);
 
-    app_context->sched.reminder =
-        arena_push(&app_context->scratch_arena, sizeof(Reminder) * arr_size);
+    Arena *arena = arena_create(MB(1));
+    if (arena == NULL) {
+        log_msg(LOGLEVEL_ERROR, "Failed to create reminder arena");
+        return -1;
+    }
+    arena_scratch_push(arena, &app_context->sched.reminder_arena);
+
+    app_context->sched.reminder = arena_push_aligned(
+        &app_context->sched.reminder_arena, sizeof(Reminder) * arr_size);
 
     app_context->sched.reminder_count = 0;
 
@@ -234,8 +243,9 @@ int fill_athan_times(cJSON *json, AppContext *app_context)
         }
 
         if (name_len < 20 && name_len > 0) {
-            reminder->name = arena_push(&app_context->scratch_arena,
-                                        (name_len + 1) * sizeof(char));
+            reminder->name =
+                arena_push_aligned(&app_context->sched.reminder_arena,
+                                   (name_len + 1) * sizeof(char));
             snprintf(reminder->name, name_len + 1, "%s",
                      name_value->valuestring);
 
@@ -336,9 +346,9 @@ int validate_time_value(const char *time_value, Reminder_time *time)
 
     ScratchArena scratch = {0};
 
-    arena_scratch_push(&scratch);
+    arena_scratch_push(arena, &scratch);
 
-    char *number = arena_push(&scratch, len + 2);
+    char *number = arena_push_aligned(&scratch, len + 2);
     if (number == NULL) {
         log_msg(LOGLEVEL_ERROR, "failed to allocate memory");
         return -ENOMEM;
@@ -388,7 +398,7 @@ char *read_file(FILE *file, ScratchArena *scratch)
     }
 
     // TODO: Support wchar
-    char *buffer = arena_push(scratch, (file_size + 1) * sizeof(char));
+    char *buffer = arena_push_aligned(scratch, (file_size + 1) * sizeof(char));
     if (buffer == NULL) {
         log_msg(LOGLEVEL_ERROR, "file buffer allocation failed");
         return NULL;

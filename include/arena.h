@@ -21,16 +21,39 @@ typedef struct {
 /*
  * mmap the chunk and save it in an internal struct
  */
-int arena_create(void);
+Arena *arena_create(uint32_t capacity);
 
 /*
  * munmap the chunk and clean the internal struct
  */
-void arena_destroy(void);
+void arena_destroy(Arena *arena);
 
-void *arena_push(ScratchArena *scratch, uint64_t size);
+/*
+ * push into arena with default alignment
+ */
 
-void arena_scratch_push(ScratchArena *scratch);
+void *arena_push_aligned(ScratchArena *scratch, uint64_t size);
+
+/*
+ * push into arena with user defined alignment
+ */
+void *arena_push(ScratchArena *scratch, uint64_t size, uint8_t align);
+
+/*
+ * Scratch Arena is used to create a stack like structure on the top on the
+ * arena that could be popped at the end of the usage.
+ */
+void arena_scratch_push(Arena *arena, ScratchArena *scratch);
+
+/*
+ * Scratch Arena is used to create a stack like structure on the top on the
+ * arena that could be popped at the end of the usage.
+ */
 void arena_scratch_pop(ScratchArena *scratch);
+
+/*
+ * set the scratch size to zero and the pos to the start of the arena pos.
+ */
+void arena_scratch_reset(ScratchArena *scratch);
 
 #endif  // !ARENA_H
