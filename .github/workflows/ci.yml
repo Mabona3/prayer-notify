@@ -13,9 +13,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libnotify-dev libcjson-dev pkg-config
-      - name: build prayer-notify
+      - name: build prayer-notify tests
         run: |
-          make
+          make && make test
         env:
           CC: gcc
   build-linux-clang:
@@ -26,9 +26,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y libnotify-dev libcjson-dev pkg-config
-      - name: build prayer-notify
+      - name: build prayer-notify tests
         run: |
-          make
+          make && make test
         env:
           CC: clang
   check-linux-format:

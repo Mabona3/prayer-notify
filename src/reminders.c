@@ -48,9 +48,7 @@ int generate_reminders(AppContext *app_context, Reminder **reminders)
                 break;
             }
         }
-        if (repeated != -1) {
-            (*reminders)[repeated] = (*reminders)[i];
-        } else {
+        if (repeated == -1) {
             int ret = create_reminder(
                 reminders, app_context->sched.reminder + i, &reminder_count,
                 &app_context->sched.reminder_arena);
