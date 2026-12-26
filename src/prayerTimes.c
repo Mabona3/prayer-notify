@@ -87,6 +87,8 @@ PrayerTimes *create_new_prayer_times(CalculationMethod calc_method,
     return prayerTimes;
 }
 
+void free_prayer_times(PrayerTimes *prayerTimes) { free(prayerTimes); }
+
 void get_prayer_times_date(PrayerTimes *prayerTimes, int year, int month,
                            int day, double latitude, double longitude,
                            double timezone, double times[])
@@ -249,13 +251,11 @@ void set_isha_minutes(double minutes)
 
 int set_alteration(PrayerTimes *prayerTimes, TimeID id, int value)
 {
-    assert(id < TIMEID_TimesCount);
-    assert(value < 60 * 24);
-    if (id >= TIMEID_TimesCount) {
+    if (prayerTimes == NULL || id < TIMEID_Fajr || id >= TIMEID_TimesCount) {
         return 1;
     }
 
-    if (value < 60 * 24) {
+    if (value < 0 || value >= 60 * 24) {
         return 1;
     }
 
@@ -282,7 +282,7 @@ void adjust_times(PrayerTimes *prayerTimes, double times[])
         adjust_high_lat_times(prayerTimes, times);
 
     for (TimeID id = TIMEID_Fajr; id < TIMEID_TimesCount; ++id) {
-        times[id] += prayerTimes->alterations[id] / 60.0;  // Dhuhr
+        times[id] = fix_hour(times[id] + prayerTimes->alterations[id] / 60.0);
     }
 }
 

@@ -20,25 +20,24 @@ extern Arena *arena;
 
 static const char *default_config =
     "{\n"
-    "\"\t\"prayer\": {\"\n"
-    "\t\"lat\": 0.0,\n"
-    "\t\"lng\": 0.0,\n"
-    "\t\"Juristic\": \"Shafii\"\n"
-    "\t\"Calculation\": \"Egypt\"\n"
-    "\t\"Adjusting\": \"MidNight\"\n"
-    "},\n"
-    "\"alteration\": {\n"
-    "\"Fajr\": 0,\n"
-    "\"Sunrise\": 0,\n"
-    "\"Dhuhr\": 0,\n"
-    "\"Asr\": 0,\n"
-    "\"Sunset\": 0,\n"
-    "\"Maghrib\": 0,\n"
-    "\"Isha\": 0\n"
-    "},\n"
-    "\"reminders\": [\n"
-    "]\n"
-    "}";
+    "  \"prayer\": {\n"
+    "    \"lat\": 0.0,\n"
+    "    \"lng\": 0.0,\n"
+    "    \"Juristic\": \"Shafii\",\n"
+    "    \"Calculation\": \"Egypt\",\n"
+    "    \"Adjusting\": \"MidNight\"\n"
+    "  },\n"
+    "  \"alteration\": {\n"
+    "    \"Fajr\": 0,\n"
+    "    \"Sunrise\": 0,\n"
+    "    \"Dhuhr\": 0,\n"
+    "    \"Asr\": 0,\n"
+    "    \"Sunset\": 0,\n"
+    "    \"Maghrib\": 0,\n"
+    "    \"Isha\": 0\n"
+    "  },\n"
+    "  \"reminders\": []\n"
+    "}\n";
 
 void close_current_writer(int fd)
 {
@@ -164,10 +163,17 @@ int build_config(const AppContext *app_context, const char *config_file)
     }
 
     if (app_context == NULL) {
-        fwrite(default_config, 1, strlen(default_config), file);
-        fclose(file);
+        size_t len = strlen(default_config);
+        if (fwrite(default_config, 1, len, file) != len)
+            log_msg(LOGLEVEL_ERROR,
+                    "Could not write default config to '%s': %s", config_file,
+                    strerror(errno));
     }
 
-    fclose(file);
+    if (fclose(file) != 0) {
+        log_msg(LOGLEVEL_ERROR, "Could not close config file '%s': %s",
+                config_file, strerror(errno));
+        return -1;
+    }
     return 0;
 }
